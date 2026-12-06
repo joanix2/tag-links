@@ -1,8 +1,8 @@
 ---
 title: "007-11 Marquer les tags de type comme système dès l'inscription"
-lane: backlog
+lane: qa
 created: 2026-12-06T22:10:00+01:00
-updated: 2026-12-06T22:10:00+01:00
+updated: 2026-12-06T23:30:00+01:00
 description: "L'inscription crée les 17 tags de type de document sans is_system : ils restent visibles jusqu'à la migration que le front lance à la connexion."
 labels: [back, data]
 priority: low
@@ -23,3 +23,6 @@ Trouvé par le premier run des tests E2E (6 décembre 2026) : `initialize_docume
 
 ### agent
 
+### agent
+
+Tags de type créés avec `is_system=True` à l'inscription.

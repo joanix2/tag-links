@@ -78,7 +78,7 @@ class TagRepository:
             result = session.run("""
                 MATCH (t:Tag)
                 RETURN t
-                ORDER BY t.name
+                ORDER BY toLower(t.name), t.name
                 SKIP $skip
                 LIMIT $limit
             """, skip=skip, limit=limit)
@@ -90,7 +90,7 @@ class TagRepository:
             result = session.run("""
                 MATCH (u:User {id: $user_id})-[:OWNS]->(t:Tag)
                 RETURN t
-                ORDER BY t.name
+                ORDER BY toLower(t.name), t.name
                 SKIP $skip
                 LIMIT $limit
             """, user_id=user_id, skip=skip, limit=limit)
@@ -103,7 +103,7 @@ class TagRepository:
                 MATCH (u:User {id: $user_id})-[:OWNS]->(t:Tag)
                 WHERE NOT COALESCE(t.is_system, false)
                 RETURN t
-                ORDER BY t.name
+                ORDER BY toLower(t.name), t.name
                 SKIP $skip
                 LIMIT $limit
             """, user_id=user_id, skip=skip, limit=limit)

@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from src.auth import secret_key_is_insecure
 from src.config import get_settings
 from src.controllers import file_router, tag_router, url_router, user_router
 from src.controllers.api_token_controller import router as api_token_router
@@ -19,6 +20,9 @@ settings = get_settings()
 async def lifespan(app: FastAPI):
     # Startup
     print("Starting up...")
+    if secret_key_is_insecure():
+        print("⚠ SECRET_KEY is a known default or shorter than 32 characters: anyone can forge login tokens. "
+              "Set a random SECRET_KEY in the server .env (see docs/deployment.md).")
     neo4j_connection.connect()
     if neo4j_connection.verify_connectivity():
         print("✓ Connected to Neo4j successfully")

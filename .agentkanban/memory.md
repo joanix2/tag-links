@@ -8,4 +8,4 @@
   007 : fiabilisation (Kanban, Graphify, ontologie, linters, CI, tests E2E).
 - Les tests E2E de l'API ont été écrits sans Neo4j local et validés par la CI (PR #1). Les tests Playwright et
   unitaires ont aussi été exécutés en local.
-- Écart de sécurité connu et non corrigé : routes sans authentification (ticket 007-7).
+- Sécurité : toutes les routes exigent un jeton et un contrôle du propriétaire (ticket 007-7, `back/src/ownership.py`).

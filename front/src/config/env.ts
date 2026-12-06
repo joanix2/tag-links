@@ -16,6 +16,8 @@ export const API_ENDPOINTS = {
   AUTH_REGISTER: "/auth/register",
   AUTH_LOGIN: "/auth/token",
   AUTH_ME: "/auth/me",
+  AUTH_FORGOT_PASSWORD: "/auth/forgot-password",
+  AUTH_RESET_PASSWORD: "/auth/reset-password",
 
   // Users
   USERS: "/users",

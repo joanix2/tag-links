@@ -53,7 +53,7 @@ relations:
     description: Association libre entre deux tags (lue dans les deux sens).
 vocabularies:
   system_tag_names: [Favoris, Partage]
-  document_types: [Page, Image, Vidéo, Son, Texte, PDF, Présentation, 3D, Formulaire, Carte, Tableau, Graphique, Animation, Jeu, Quiz, Simulation, Autre]
+  document_types: [Page, Image, Vidéo, Son, Texte, PDF, Présentation, 3D, Formulaire, Carte, Tableau, Graphique, Animation, Jeu, Quiz, Simulation, Application, Autre]
   tag_match_mode: [OR, AND]
 constraints:
   - id: tag_user_name_unique

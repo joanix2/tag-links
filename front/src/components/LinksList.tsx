@@ -7,7 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import TagBadge from "./TagBadge";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useAppLayout } from "@/hooks/useAppLayout";
-import { hasSpecialTag } from "@/services/tagService";
+import { hasSpecialTag, sortTagsByName } from "@/services/tagService";
 
 interface LinksListProps {
   links: Link[];
@@ -19,6 +19,9 @@ interface LinksListProps {
   selectedLinks: string[];
   onToggleSelection: (linkId: string) => void;
 }
+
+// Actions stay visible on touch screens (no hover) and appear on hover from `sm` up; liked or shared state is always shown.
+const ACTION_VISIBILITY = "sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100";
 
 const LinksList = ({ links, tags, onLinkEdit, onLinkDelete, onToggleFavorite, onToggleShare, selectedLinks, onToggleSelection }: LinksListProps) => {
   const [linkToDelete, setLinkToDelete] = useState<string | null>(null);
@@ -34,10 +37,8 @@ const LinksList = ({ links, tags, onLinkEdit, onLinkDelete, onToggleFavorite, on
 
   const getTagsForLink = (link: Link) => {
     // Use tagObjects if available (from API), otherwise fall back to filtering tags list
-    if (link.tagObjects && link.tagObjects.length > 0) {
-      return link.tagObjects;
-    }
-    return tags.filter((tag) => link.tags.includes(tag.id));
+    const linkTags = link.tagObjects && link.tagObjects.length > 0 ? link.tagObjects : tags.filter((tag) => link.tags.includes(tag.id));
+    return sortTagsByName(linkTags);
   };
 
   const isFavorite = (link: Link) => {
@@ -84,11 +85,11 @@ const LinksList = ({ links, tags, onLinkEdit, onLinkDelete, onToggleFavorite, on
                       </a>
                     </CardTitle>
                   </div>
-                  <div className="flex space-x-1 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
+                  <div className="flex space-x-1 flex-shrink-0">
                     <Button
                       variant="ghost"
                       size="icon"
-                      className={`h-8 w-8 ${isFavorite(link) ? "text-red-500 hover:text-red-600" : "hover:text-red-500"} hover:bg-red-50 dark:hover:bg-red-950`}
+                      className={`h-8 w-8 transition-opacity ${isFavorite(link) ? "" : ACTION_VISIBILITY} ${isFavorite(link) ? "text-red-500 hover:text-red-600" : "hover:text-red-500"} hover:bg-red-50 dark:hover:bg-red-950`}
                       onClick={() => onToggleFavorite(link.id)}
                       title={isFavorite(link) ? "Unlike" : "Like"}
                     >
@@ -97,16 +98,16 @@ const LinksList = ({ links, tags, onLinkEdit, onLinkDelete, onToggleFavorite, on
                     <Button
                       variant="ghost"
                       size="icon"
-                      className={`h-8 w-8 ${isShared(link) ? "text-amber-700 hover:text-amber-800" : "hover:text-amber-700"} hover:bg-amber-50 dark:hover:bg-amber-950`}
+                      className={`h-8 w-8 transition-opacity ${isShared(link) ? "" : ACTION_VISIBILITY} ${isShared(link) ? "text-amber-700 hover:text-amber-800" : "hover:text-amber-700"} hover:bg-amber-50 dark:hover:bg-amber-950`}
                       onClick={() => onToggleShare(link.id)}
                       title={isShared(link) ? "Unshare" : "Share"}
                     >
                       <Share2 size={14} fill={isShared(link) ? "currentColor" : "none"} />
                     </Button>
-                    <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-primary/10" onClick={() => onLinkEdit(link)}>
+                    <Button variant="ghost" size="icon" className={`h-8 w-8 transition-opacity hover:bg-primary/10 ${ACTION_VISIBILITY}`} onClick={() => onLinkEdit(link)} title="Edit">
                       <Edit size={14} />
                     </Button>
-                    <Button variant="ghost" size="icon" className="h-8 w-8 hover:text-destructive hover:bg-destructive/10" onClick={() => confirmDelete(link.id)}>
+                    <Button variant="ghost" size="icon" className={`h-8 w-8 transition-opacity hover:text-destructive hover:bg-destructive/10 ${ACTION_VISIBILITY}`} onClick={() => confirmDelete(link.id)} title="Delete">
                       <Trash2 size={14} />
                     </Button>
                   </div>

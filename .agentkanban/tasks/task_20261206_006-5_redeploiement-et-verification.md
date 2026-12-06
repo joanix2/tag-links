@@ -22,3 +22,6 @@ Après 006-4 : lancer « Deploy to Hostinger VPS » (Actions, workflow_dispatch)
 
 ### agent
 
+### agent
+
+À faire après 006-4 et la fusion des PR #1 et #2 dans main : le deploy part tout seul après la CI. Je n'ai pas redéployé la production à la main : cela remplacerait le projet Docker en ligne avec du code non relu.

@@ -54,6 +54,19 @@ class TestTags:
         assert alice.put(f"/tags/{system[0]['id']}", json={"name": "renamed"}).status_code == 403
         assert alice.delete(f"/tags/{system[0]['id']}").status_code == 403
 
+    def test_document_type_tags_are_system_tags_from_registration(self, alice):
+        everything = alice.get("/tags/", params={"include_system": True, "limit": 100}).json()["items"]
+        types = [t for t in everything if t["color"] == "#92400E"]
+        assert {"PDF", "Application", "Autre"} <= {t["name"] for t in types}
+        assert all(t["is_system"] for t in types)
+
+    def test_creating_a_tag_twice_returns_the_same_tag(self, alice):
+        first = alice.make_tag("same-name")
+        second = alice.post("/tags/", json={"name": "same-name", "color": "#ffffff"})
+        assert second.json()["id"] == first["id"]
+        names = [t["name"] for t in alice.get("/tags/", params={"limit": 100}).json()["items"]]
+        assert names.count("same-name") == 1
+
     def test_search_is_fuzzy(self, alice):
         alice.make_tag("python")
         alice.make_tag("cooking")
@@ -192,6 +205,11 @@ class TestPublicApiToken:
         filtered = client.get("/api/public/links", headers=bearer, params={"tags": "shared-tag"})
         assert [item["title"] for item in filtered.json()] == ["public"]
 
+        either = client.get("/api/public/links", headers=bearer, params={"tags": "shared-tag,missing", "match": "OR"})
+        assert [item["title"] for item in either.json()] == ["public"]
+        both = client.get("/api/public/links", headers=bearer, params={"tags": "shared-tag,missing", "match": "AND"})
+        assert both.json() == []
+
         listed = alice.get("/api-tokens/").json()
         assert len(listed) == 1
         assert listed[0]["token"] != created.json()["token"]  # only shown once, never listed in clear
@@ -217,25 +235,58 @@ class TestAccountDeletion:
         assert bob.get("/urls/").json()["total"] == 1
 
 
-GAP = "Route sans authentification ou sans contrôle du propriétaire (ticket 007-7)"
+class TestPasswordReset:
+    def test_forgot_password_answers_the_same_for_unknown_addresses(self, client, alice):
+        known = client.post("/api/auth/forgot-password", json={"email": "alice@example.com"})
+        unknown = client.post("/api/auth/forgot-password", json={"email": "nobody@example.com"})
+        assert known.status_code == unknown.status_code == 202
+        assert known.json() == unknown.json()
+
+    def test_a_forged_reset_token_is_refused(self, client, alice):
+        response = client.post("/api/auth/reset-password", json={"token": "forged", "password": "another-pass"})
+        assert response.status_code == 400
+        # the original password still works
+        assert client.post("/api/auth/token", data={"username": "alice", "password": PASSWORD}).status_code == 200
+
+    def test_changing_the_password_stores_a_hash_that_login_accepts(self, client, alice):
+        me = alice.get("/auth/me").json()
+        assert alice.put(f"/users/{me['id']}", json={"password": "changed-pass-1"}).status_code == 200
+        assert client.post("/api/auth/token", data={"username": "alice", "password": PASSWORD}).status_code == 401
+        relogin = client.post("/api/auth/token", data={"username": "alice", "password": "changed-pass-1"})
+        assert relogin.status_code == 200
 
 
-class TestKnownGaps:
-    """Documented security gaps. Each test is a strict xfail: fixing the route makes it XPASS and fails
-    the run, which is the reminder to remove the marker."""
+class TestAccessControl:
+    """Every route needs a token, and a resource is only reachable by its owner."""
 
-    @pytest.mark.xfail(strict=True, reason=GAP)
     @pytest.mark.parametrize(
         "method,path",
         [
             ("GET", "/api/users/"),
             ("GET", "/api/users/{user}"),
+            ("PUT", "/api/users/{user}"),
             ("DELETE", "/api/users/{user}"),
+            ("GET", "/api/users/{user}/content"),
+            ("POST", "/api/users/{user}/profile-picture"),
+            ("DELETE", "/api/users/{user}/profile-picture"),
             ("GET", "/api/urls/{url}"),
+            ("GET", "/api/urls/{url}/tags"),
+            ("PUT", "/api/urls/{url}"),
             ("DELETE", "/api/urls/{url}"),
+            ("POST", "/api/urls/{url}/tags/{tag}"),
+            ("DELETE", "/api/urls/{url}/tags/{tag}"),
+            ("GET", "/api/urls/by-user/{user}"),
+            ("GET", "/api/urls/by-tag/{tag}"),
             ("GET", "/api/tags/{tag}"),
+            ("GET", "/api/tags/{tag}/relations"),
+            ("PUT", "/api/tags/{tag}"),
             ("DELETE", "/api/tags/{tag}"),
+            ("POST", "/api/tags/{tag}/parent-of/{tag}"),
+            ("DELETE", "/api/tags/{tag}/PARENT_OF/{tag}"),
             ("GET", "/api/files/"),
+            ("POST", "/api/files/"),
+            ("GET", "/api/files/{file}"),
+            ("DELETE", "/api/files/{file}"),
         ],
     )
     def test_anonymous_requests_are_rejected(self, client, alice, method, path):
@@ -243,12 +294,51 @@ class TestKnownGaps:
             "user": alice.get("/auth/me").json()["id"],
             "url": alice.make_url("https://alice-only.test", "alice only")["id"],
             "tag": alice.make_tag("alice-tag")["id"],
+            "file": alice.post("/files/", json={"filename": "a.txt", "file_path": "/a.txt"}).json()["id"],
         }
         response = client.request(method, path.format(**ids))
-        assert response.status_code in (401, 403)
+        assert response.status_code == 401
 
-    @pytest.mark.xfail(strict=True, reason=GAP)
-    def test_another_user_cannot_modify_or_delete_a_link(self, alice, bob):
+    def test_another_user_cannot_touch_a_link(self, alice, bob):
         link = alice.make_url("https://alice-only.test", "alice only")
-        assert bob.put(f"/urls/{link['id']}", json={"title": "hacked"}).status_code in (403, 404)
-        assert bob.delete(f"/urls/{link['id']}").status_code in (403, 404)
+        tag = bob.make_tag("bobs")
+        assert bob.get(f"/urls/{link['id']}").status_code == 404
+        assert bob.get(f"/urls/{link['id']}/tags").status_code == 404
+        assert bob.put(f"/urls/{link['id']}", json={"title": "hacked"}).status_code == 404
+        assert bob.delete(f"/urls/{link['id']}").status_code == 404
+        assert bob.post(f"/urls/{link['id']}/tags/{tag['id']}").status_code == 404
+        assert alice.get(f"/urls/{link['id']}").json()["title"] == "alice only"
+
+    def test_another_user_cannot_touch_a_tag(self, alice, bob):
+        tag = alice.make_tag("alice-tag")
+        own = bob.make_tag("bobs")
+        assert bob.get(f"/tags/{tag['id']}").status_code == 404
+        assert bob.get(f"/tags/{tag['id']}/relations").status_code == 404
+        assert bob.put(f"/tags/{tag['id']}", json={"name": "hacked"}).status_code == 404
+        assert bob.delete(f"/tags/{tag['id']}").status_code == 404
+        assert bob.post(f"/tags/{own['id']}/parent-of/{tag['id']}").status_code == 404
+        assert alice.get(f"/tags/{tag['id']}").json()["name"] == "alice-tag"
+
+    def test_a_link_cannot_carry_another_users_tag(self, alice, bob):
+        tag = alice.make_tag("alice-tag")
+        response = bob.post("/urls/", json={"url": "https://bob.test", "tag_ids": [tag["id"]]})
+        assert response.status_code == 404
+        assert bob.get("/urls/").json()["total"] == 0
+
+    def test_another_user_cannot_read_or_delete_an_account(self, alice, bob):
+        alice_id = alice.get("/auth/me").json()["id"]
+        assert bob.get(f"/users/{alice_id}").status_code == 403
+        assert bob.put(f"/users/{alice_id}", json={"full_name": "hacked"}).status_code == 403
+        assert bob.delete(f"/users/{alice_id}").status_code == 403
+        assert [u["username"] for u in bob.get("/users/").json()] == ["bob"]
+        assert alice.get("/auth/me").status_code == 200
+
+    def test_files_belong_to_their_owner(self, alice, bob):
+        created = alice.post("/files/", json={"filename": "a.txt", "file_path": "/a.txt"})
+        assert created.status_code == 201, created.text
+        file_id = created.json()["id"]
+        assert [f["id"] for f in alice.get("/files/").json()] == [file_id]
+        assert bob.get("/files/").json() == []
+        assert bob.get(f"/files/{file_id}").status_code == 404
+        assert bob.delete(f"/files/{file_id}").status_code == 404
+        assert bob.get(f"/files/by-user/{alice.get('/auth/me').json()['id']}").status_code == 403

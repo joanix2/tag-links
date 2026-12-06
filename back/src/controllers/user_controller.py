@@ -1,10 +1,12 @@
 from typing import List
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from neo4j import Driver
 
+from src.auth import TokenData, get_current_active_user
 from src.database import get_db
-from src.models.user import User, UserCreate, UserUpdate, UserWithContent
+from src.models.user import User, UserUpdate, UserWithContent
+from src.ownership import require_self
 from src.repositories.user_repository import UserRepository
 from src.services.image_service import ImageService, get_image_service
 
@@ -15,38 +17,24 @@ def get_user_repository(driver: Driver = Depends(get_db)) -> UserRepository:
     return UserRepository(driver)
 
 
-@router.post("/", response_model=User, status_code=status.HTTP_201_CREATED)
-def create_user(
-    user: UserCreate,
-    repo: UserRepository = Depends(get_user_repository)
-):
-    """Create a new user"""
-    # Check if username already exists
-    existing = repo.get_by_username(user.username)
-    if existing:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Username '{user.username}' already exists"
-        )
-    return repo.create(user)
-
-
 @router.get("/", response_model=List[User])
 def get_users(
-    skip: int = Query(0, ge=0),
-    limit: int = Query(100, ge=1, le=1000),
-    repo: UserRepository = Depends(get_user_repository)
+    repo: UserRepository = Depends(get_user_repository),
+    current_user: TokenData = Depends(get_current_active_user)
 ):
-    """Get all users with pagination"""
-    return repo.get_all(skip=skip, limit=limit)
+    """Accounts are private: the list only ever contains the current user"""
+    user = repo.get_by_id(current_user.user_id)
+    return [user] if user else []
 
 
 @router.get("/{user_id}", response_model=User)
 def get_user(
     user_id: str,
-    repo: UserRepository = Depends(get_user_repository)
+    repo: UserRepository = Depends(get_user_repository),
+    current_user: TokenData = Depends(get_current_active_user)
 ):
     """Get a user by ID"""
+    require_self(user_id, current_user)
     user = repo.get_by_id(user_id)
     if not user:
         raise HTTPException(
@@ -59,9 +47,11 @@ def get_user(
 @router.get("/{user_id}/content", response_model=UserWithContent)
 def get_user_with_content(
     user_id: str,
-    repo: UserRepository = Depends(get_user_repository)
+    repo: UserRepository = Depends(get_user_repository),
+    current_user: TokenData = Depends(get_current_active_user)
 ):
     """Get a user with all their URLs and Files"""
+    require_self(user_id, current_user)
     user = repo.get_with_content(user_id)
     if not user:
         raise HTTPException(
@@ -75,9 +65,11 @@ def get_user_with_content(
 def update_user(
     user_id: str,
     user: UserUpdate,
-    repo: UserRepository = Depends(get_user_repository)
+    repo: UserRepository = Depends(get_user_repository),
+    current_user: TokenData = Depends(get_current_active_user)
 ):
     """Update a user"""
+    require_self(user_id, current_user)
     updated_user = repo.update(user_id, user)
     if not updated_user:
         raise HTTPException(
@@ -90,9 +82,11 @@ def update_user(
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_user(
     user_id: str,
-    repo: UserRepository = Depends(get_user_repository)
+    repo: UserRepository = Depends(get_user_repository),
+    current_user: TokenData = Depends(get_current_active_user)
 ):
     """Delete a user and all their content"""
+    require_self(user_id, current_user)
     if not repo.delete(user_id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -105,9 +99,11 @@ async def upload_profile_picture(
     user_id: str,
     file: UploadFile = File(...),
     repo: UserRepository = Depends(get_user_repository),
-    image_service: ImageService = Depends(get_image_service)
+    image_service: ImageService = Depends(get_image_service),
+    current_user: TokenData = Depends(get_current_active_user)
 ):
     """Upload a profile picture for a user"""
+    require_self(user_id, current_user)
     # Check if user exists
     user = repo.get_by_id(user_id)
     if not user:
@@ -133,9 +129,11 @@ async def upload_profile_picture(
 def delete_profile_picture(
     user_id: str,
     repo: UserRepository = Depends(get_user_repository),
-    image_service: ImageService = Depends(get_image_service)
+    image_service: ImageService = Depends(get_image_service),
+    current_user: TokenData = Depends(get_current_active_user)
 ):
     """Delete a user's profile picture"""
+    require_self(user_id, current_user)
     user = repo.get_by_id(user_id)
     if not user:
         raise HTTPException(

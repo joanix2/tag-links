@@ -33,8 +33,7 @@ pytest
 Attention : chaque test **vide entièrement la base** (`MATCH (n) DETACH DELETE n`). Ne jamais pointer vers
 une base qui contient des données à garder.
 
-## Échecs attendus (`xfail` strict)
+## Contrôle d'accès
 
-`TestKnownGaps` documente des routes sans authentification ou sans contrôle du propriétaire. Chaque test est
-un `xfail(strict=True)` : quand la route est corrigée, le test passe, la CI échoue et rappelle de retirer
-le marqueur.
+`TestAccessControl` vérifie que chaque route refuse un appel anonyme (401) et qu'un utilisateur ne peut ni lire,
+ni modifier, ni supprimer les ressources d'un autre (404, ou 403 pour un compte).

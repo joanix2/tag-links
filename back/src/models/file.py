@@ -13,7 +13,7 @@ class FileBase(BaseModel):
 
 
 class FileCreate(FileBase):
-    user_id: str  # Le fichier appartient à un user
+    user_id: Optional[str] = None  # Set by the backend from the auth token
 
 
 class FileUpdate(BaseModel):

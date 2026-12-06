@@ -20,6 +20,10 @@ export default {
 			}
 		},
 		extend: {
+			// `xs:` is used by AppLayout and LinksView but was never defined, so those labels never showed
+			screens: {
+				xs: '480px'
+			},
 			colors: {
 				border: 'hsl(var(--border))',
 				input: 'hsl(var(--input))',
