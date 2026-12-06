@@ -1,8 +1,8 @@
 ---
 title: "005-26 mettre a jour l'api + doc avec le systhème"
-lane: backlog
+lane: qa
 created: 2026-12-06T21:10:00+01:00
-updated: 2026-12-06T21:10:00+01:00
+updated: 2026-12-06T23:30:00+01:00
 description: "mettre a jour l'api + doc avec le systhème"
 labels: [front, back]
 priority: medium
@@ -25,3 +25,6 @@ Sous-points :
 
 ### agent
 
+### agent
+
+Paramètre `match=AND|OR` sur l'API publique, documenté dans la page API Docs, testé en E2E.

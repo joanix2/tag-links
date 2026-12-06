@@ -1,6 +1,7 @@
 """
 Authentication utilities for JWT tokens
 """
+import hashlib
 import os
 from datetime import datetime, timedelta
 from typing import Optional
@@ -70,6 +71,40 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
     to_encode.update({"exp": expire})
     encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
     return encoded_jwt
+
+
+RESET_TOKEN_EXPIRE_MINUTES = 30
+
+
+def _password_fingerprint(hashed_password: str) -> str:
+    return hashlib.sha256(hashed_password.encode()).hexdigest()[:16]
+
+
+def create_password_reset_token(user_id: str, hashed_password: str) -> str:
+    """Short-lived token that is only good for resetting a password.
+
+    It carries no `sub` claim, so it cannot be used as a login token, and it embeds a fingerprint of the current
+    password hash, so it stops working as soon as the password changes (single use).
+    """
+    return create_access_token(
+        {"purpose": "reset", "user_id": user_id, "fp": _password_fingerprint(hashed_password)},
+        timedelta(minutes=RESET_TOKEN_EXPIRE_MINUTES),
+    )
+
+
+def read_password_reset_token(token: str) -> Optional[dict]:
+    """Return the token claims when it is a valid reset token, else None."""
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+    except JWTError:
+        return None
+    if payload.get("purpose") != "reset" or not payload.get("user_id") or not payload.get("fp"):
+        return None
+    return payload
+
+
+def password_fingerprint_matches(claims: dict, hashed_password: str) -> bool:
+    return claims.get("fp") == _password_fingerprint(hashed_password)
 
 
 def decode_access_token(token: str) -> TokenData:

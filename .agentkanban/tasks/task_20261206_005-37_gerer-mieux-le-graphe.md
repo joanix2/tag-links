@@ -22,3 +22,6 @@ gérer mieux le graphe
 
 ### agent
 
+### agent
+
+Non traité : le ticket tient en une ligne (« gérer mieux le graphe ») sans description. Joan, qu'est-ce qui ne va pas aujourd'hui (lisibilité, performances, filtres, mise en page, zoom) ? Dès que c'est précisé, je l'implémente.

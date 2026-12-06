@@ -24,6 +24,7 @@ type AuthContextType = {
   signOut: () => void;
   refreshUser: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
+  confirmPasswordReset: (token: string, password: string) => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -198,10 +199,26 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     });
   };
 
-  // The backend has no password-reset endpoint yet (ticket 005-36): fail explicitly
-  // instead of leaving ResetPasswordPage calling an undefined function.
-  const resetPassword = async (_email: string): Promise<void> => {
-    throw new Error("Password reset is not available yet");
+  // Asks the backend to mail a reset link (it answers the same whether or not the address is known).
+  const resetPassword = async (email: string): Promise<void> => {
+    const response = await fetch(`${API_URL}${API_ENDPOINTS.AUTH_FORGOT_PASSWORD}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email }),
+    });
+    if (!response.ok) throw new Error("Could not request a password reset");
+  };
+
+  const confirmPasswordReset = async (token: string, password: string): Promise<void> => {
+    const response = await fetch(`${API_URL}${API_ENDPOINTS.AUTH_RESET_PASSWORD}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token, password }),
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(typeof data.detail === "string" ? data.detail : "Could not reset the password");
+    }
   };
 
   const refreshUser = async () => {
@@ -236,6 +253,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         signOut,
         refreshUser,
         resetPassword,
+        confirmPasswordReset,
       }}
     >
       {children}

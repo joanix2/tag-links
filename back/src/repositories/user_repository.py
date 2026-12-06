@@ -68,6 +68,21 @@ class UserRepository:
                 return self._node_to_user(record["u"])
             return None
 
+    def get_by_email(self, email: str) -> Optional[UserInDB]:
+        """Get a user (with password hash) by e-mail, case-insensitively"""
+        with self.driver.session() as session:
+            record = session.run("""
+                MATCH (u:User)
+                WHERE u.email IS NOT NULL AND toLower(u.email) = toLower($email)
+                RETURN u LIMIT 1
+            """, email=email).single()
+            return self._node_to_user_with_password(record["u"]) if record else None
+
+    def get_password_hash_by_id(self, user_id: str) -> Optional[str]:
+        with self.driver.session() as session:
+            record = session.run("MATCH (u:User {id: $id}) RETURN u.hashed_password AS h", id=user_id).single()
+            return record["h"] if record else None
+
     def get_all(self, skip: int = 0, limit: int = 100) -> List[User]:
         """Get all users with pagination"""
         with self.driver.session() as session:
@@ -95,8 +110,9 @@ class UserRepository:
             updates.append("u.full_name = $full_name")
             params["full_name"] = user.full_name
         if user.password is not None:
-            updates.append("u.password_hash = $password")
-            params["password"] = user.password  # TODO: Hash in production!
+            # login reads `hashed_password`: write the bcrypt hash there, never the clear text
+            updates.append("u.hashed_password = $password")
+            params["password"] = get_password_hash(user.password)
         if user.tag_match_mode is not None:
             updates.append("u.tag_match_mode = $tag_match_mode")
             params["tag_match_mode"] = user.tag_match_mode

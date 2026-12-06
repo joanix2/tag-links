@@ -235,6 +235,27 @@ class TestAccountDeletion:
         assert bob.get("/urls/").json()["total"] == 1
 
 
+class TestPasswordReset:
+    def test_forgot_password_answers_the_same_for_unknown_addresses(self, client, alice):
+        known = client.post("/api/auth/forgot-password", json={"email": "alice@example.com"})
+        unknown = client.post("/api/auth/forgot-password", json={"email": "nobody@example.com"})
+        assert known.status_code == unknown.status_code == 202
+        assert known.json() == unknown.json()
+
+    def test_a_forged_reset_token_is_refused(self, client, alice):
+        response = client.post("/api/auth/reset-password", json={"token": "forged", "password": "another-pass"})
+        assert response.status_code == 400
+        # the original password still works
+        assert client.post("/api/auth/token", data={"username": "alice", "password": PASSWORD}).status_code == 200
+
+    def test_changing_the_password_stores_a_hash_that_login_accepts(self, client, alice):
+        me = alice.get("/auth/me").json()
+        assert alice.put(f"/users/{me['id']}", json={"password": "changed-pass-1"}).status_code == 200
+        assert client.post("/api/auth/token", data={"username": "alice", "password": PASSWORD}).status_code == 401
+        relogin = client.post("/api/auth/token", data={"username": "alice", "password": "changed-pass-1"})
+        assert relogin.status_code == 200
+
+
 class TestAccessControl:
     """Every route needs a token, and a resource is only reachable by its owner."""
 

@@ -1,8 +1,8 @@
 ---
 title: "005-28 Les tags dans l'ordre alphabétique"
-lane: backlog
+lane: qa
 created: 2026-12-06T21:10:00+01:00
-updated: 2026-12-06T21:10:00+01:00
+updated: 2026-12-06T23:30:00+01:00
 description: "Les tags dans l'ordre alphabétique"
 labels: [front]
 priority: medium
@@ -22,3 +22,6 @@ Les tags dans l'ordre alphabétique
 
 ### agent
 
+### agent
+
+Tags triés sans tenir compte de la casse côté API (ORDER BY toLower) et côté front (`sortTagsByName`). Tests repository et Playwright.

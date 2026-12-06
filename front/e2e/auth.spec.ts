@@ -41,3 +41,35 @@ test.describe("authentication", () => {
     await expect(page.getByText("Playwright Docs")).toBeVisible();
   });
 });
+
+test.describe("password reset", () => {
+  test("asking for a link shows the confirmation", async ({ page }) => {
+    await page.route("**/auth/forgot-password", (route) => route.fulfill({ status: 202, json: { detail: "ok" } }));
+    await page.goto("/reset-password");
+    await page.getByLabel("Email").fill("me@example.com");
+    await page.getByRole("button", { name: /send reset/i }).click();
+    await expect(page.getByText("Check your email")).toBeVisible();
+  });
+
+  test("a link with a token lets you choose a new password", async ({ page }) => {
+    let body: unknown;
+    await page.route("**/auth/reset-password", (route) => {
+      body = route.request().postDataJSON();
+      return route.fulfill({ status: 200, json: { detail: "ok" } });
+    });
+    await page.goto("/reset-password?token=abc");
+    await page.getByLabel("New password").fill("brand-new-pass");
+    await page.getByRole("button", { name: /set new password/i }).click();
+    await expect(page).toHaveURL(/\/login/);
+    expect(body).toEqual({ token: "abc", password: "brand-new-pass" });
+  });
+
+  test("an expired link shows the error", async ({ page }) => {
+    await page.route("**/auth/reset-password", (route) =>
+      route.fulfill({ status: 400, json: { detail: "Invalid or expired reset link" } }));
+    await page.goto("/reset-password?token=old");
+    await page.getByLabel("New password").fill("brand-new-pass");
+    await page.getByRole("button", { name: /set new password/i }).click();
+    await expect(page.getByRole("alert")).toContainText("expired");
+  });
+});
