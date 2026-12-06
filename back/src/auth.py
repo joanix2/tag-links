@@ -13,8 +13,24 @@ from pydantic import BaseModel
 
 # Configuration
 SECRET_KEY = os.getenv("SECRET_KEY", "your-secret-key-change-this-in-production-123456789")
+# Values shipped in the repository (code default, docker-compose default, .env.example): anyone can forge a login
+# token with them, so they must never reach production.
+INSECURE_SECRET_KEYS = {
+    "your-secret-key-change-this-in-production-123456789",
+    "change-this-in-production",
+    "change-this-to-a-secure-random-string-min-32-chars",
+    "",
+}
+
+
+def secret_key_is_insecure(secret_key: str = SECRET_KEY) -> bool:
+    """True when the signing key is a known default or too short to resist guessing."""
+    return secret_key in INSECURE_SECRET_KEYS or len(secret_key) < 32
+
+
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 30
+# Sessions last 7 days by default; override with ACCESS_TOKEN_EXPIRE_MINUTES
+ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", str(7 * 24 * 60)))
 
 # Password hashing
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")

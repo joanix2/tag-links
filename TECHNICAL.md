@@ -18,6 +18,10 @@ Les photos de profil sont servies par le backend sous `/api/assets` (et `/assets
 `controllers/` (routes) → `repositories/` (Cypher) → `models/` (Pydantic). Services : distance de Levenshtein
 (recherche floue des tags et des liens, pondération 70 % titre), traitement des images de profil.
 
+## Déploiement
+
+Voir `docs/deployment.md` : CI verte sur `main`, puis déploiement automatique par SSH et docker compose.
+
 ## Sécurité
 
 Toute route exige un jeton JWT (`get_current_active_user`). Les ressources appartiennent à un utilisateur ; un accès

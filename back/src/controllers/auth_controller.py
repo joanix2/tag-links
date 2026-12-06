@@ -53,7 +53,8 @@ def initialize_document_type_tags(user_id: str, tag_repo: TagRepository):
                 name=doc_type,
                 description=f"Type de document : {doc_type}",
                 color=DOCUMENT_TYPE_TAG_COLOR,
-                user_id=user_id
+                user_id=user_id,
+                is_system=True,  # type tags are system tags, hidden from the normal lists
             ))
 
 

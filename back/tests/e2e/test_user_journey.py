@@ -54,6 +54,19 @@ class TestTags:
         assert alice.put(f"/tags/{system[0]['id']}", json={"name": "renamed"}).status_code == 403
         assert alice.delete(f"/tags/{system[0]['id']}").status_code == 403
 
+    def test_document_type_tags_are_system_tags_from_registration(self, alice):
+        everything = alice.get("/tags/", params={"include_system": True, "limit": 100}).json()["items"]
+        types = [t for t in everything if t["color"] == "#92400E"]
+        assert {"PDF", "Application", "Autre"} <= {t["name"] for t in types}
+        assert all(t["is_system"] for t in types)
+
+    def test_creating_a_tag_twice_returns_the_same_tag(self, alice):
+        first = alice.make_tag("same-name")
+        second = alice.post("/tags/", json={"name": "same-name", "color": "#ffffff"})
+        assert second.json()["id"] == first["id"]
+        names = [t["name"] for t in alice.get("/tags/", params={"limit": 100}).json()["items"]]
+        assert names.count("same-name") == 1
+
     def test_search_is_fuzzy(self, alice):
         alice.make_tag("python")
         alice.make_tag("cooking")
@@ -191,6 +204,11 @@ class TestPublicApiToken:
         assert sorted(item["title"] for item in everything.json()) == ["private", "public"]
         filtered = client.get("/api/public/links", headers=bearer, params={"tags": "shared-tag"})
         assert [item["title"] for item in filtered.json()] == ["public"]
+
+        either = client.get("/api/public/links", headers=bearer, params={"tags": "shared-tag,missing", "match": "OR"})
+        assert [item["title"] for item in either.json()] == ["public"]
+        both = client.get("/api/public/links", headers=bearer, params={"tags": "shared-tag,missing", "match": "AND"})
+        assert both.json() == []
 
         listed = alice.get("/api-tokens/").json()
         assert len(listed) == 1

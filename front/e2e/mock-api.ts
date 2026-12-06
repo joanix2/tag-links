@@ -25,10 +25,40 @@ export const LINKS = [
 const page_of = (items: unknown[]) => ({ items, total: items.length, skip: 0, limit: 50, has_more: false });
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
-type Options = { loginStatus?: number };
+type Options = {
+  loginStatus?: number;
+  links?: unknown[];
+  tags?: unknown[];
+  /** Tags returned by POST /tags/ (also recorded in `created`). */
+  newTag?: Record<string, unknown>;
+  created?: { tags: unknown[] };
+};
+
+export const makeTag = (id: string, name: string, extra: Record<string, unknown> = {}) => ({
+  id,
+  user_id: "user-1",
+  name,
+  color: "#3b82f6",
+  description: null,
+  is_system: false,
+  created_at: USER.created_at,
+  updated_at: USER.updated_at,
+  ...extra,
+});
+
+export const makeLink = (id: string, title: string, tags: ReturnType<typeof makeTag>[] = []) => ({
+  id,
+  user_id: "user-1",
+  url: `https://example.com/${id}`,
+  title,
+  description: null,
+  tags,
+  created_at: USER.created_at,
+  updated_at: USER.updated_at,
+});
 
 /** Answers every /api call with deterministic data; unknown calls fail loudly. */
-export async function mockApi(page: Page, { loginStatus = 200 }: Options = {}) {
+export async function mockApi(page: Page, { loginStatus = 200, links = LINKS, tags = TAGS, newTag, created }: Options = {}) {
   await page.route("**/api/**", (route) => {
     const request = route.request();
     const { pathname } = new URL(request.url());
@@ -41,10 +71,14 @@ export async function mockApi(page: Page, { loginStatus = 200 }: Options = {}) {
         : json(route, { detail: "Incorrect username or password" }, loginStatus);
     }
     if (path === "/auth/me") return json(route, USER);
-    if (path.startsWith("/urls/ids")) return json(route, { ids: LINKS.map((l) => l.id), total: LINKS.length });
-    if (path.startsWith("/urls")) return json(route, page_of(LINKS));
+    if (path.startsWith("/urls/ids")) return json(route, { ids: (links as { id: string }[]).map((l) => l.id), total: links.length });
+    if (path.startsWith("/urls")) return json(route, page_of(links));
     if (path.startsWith("/tags/initialize") || path.startsWith("/tags/migrate")) return json(route, { message: "ok" }, 200);
-    if (path.startsWith("/tags")) return json(route, page_of(TAGS));
+    if (path === "/tags/" && method === "POST" && newTag) {
+      created?.tags.push(request.postDataJSON());
+      return json(route, newTag, 201);
+    }
+    if (path.startsWith("/tags")) return json(route, page_of(tags));
     return json(route, { detail: `Unmocked ${method} ${path}` }, 501);
   });
 }

@@ -21,6 +21,7 @@ DOCUMENT_TYPES = [
     "Jeu",
     "Quiz",
     "Simulation",
+    "Application",
     "Autre"
 ]
 
@@ -42,6 +43,7 @@ DocumentType = Literal[
     "Jeu",
     "Quiz",
     "Simulation",
+    "Application",
     "Autre"
 ]
 

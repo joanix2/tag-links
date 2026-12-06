@@ -291,6 +291,29 @@ class URLRepository:
 
             return urls_with_tags
 
+    def get_by_user_and_any_tag_name(self, user_id: str, tag_names: List[str], skip: int = 0, limit: int = 1000) -> List[URLWithTags]:
+        """Get all URLs owned by a user that have AT LEAST ONE of the specified tags (OR logic)"""
+        with self.driver.session() as session:
+            result = session.run("""
+                MATCH (u:User {id: $user_id})-[:OWNS]->(url:URL)
+                WHERE ANY(tag_name IN $tag_names
+                    WHERE EXISTS((url)-[:HAS_TAG]->(:Tag {name: tag_name})))
+                OPTIONAL MATCH (url)-[:HAS_TAG]->(all_tags:Tag)
+                WITH url, collect(DISTINCT all_tags) as tags
+                RETURN url, tags
+                ORDER BY url.created_at DESC
+                SKIP $skip
+                LIMIT $limit
+            """, user_id=user_id, tag_names=tag_names, skip=skip, limit=limit)
+
+            urls_with_tags = []
+            for record in result:
+                url = self._node_to_url(record["url"])
+                tags = [self._node_to_tag(t) for t in record["tags"] if t]
+                urls_with_tags.append(URLWithTags(**url.model_dump(), tags=tags))
+
+            return urls_with_tags
+
     def get_by_user_and_tag_names(self, user_id: str, tag_names: List[str], skip: int = 0, limit: int = 1000) -> List[URLWithTags]:
         """Get all URLs owned by a user that have ALL specified tags (AND logic)"""
         with self.driver.session() as session:

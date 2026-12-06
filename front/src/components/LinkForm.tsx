@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { DOCUMENT_TYPES } from "@/config/documentTypes";
 import { Link, Tag } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,8 +10,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import TagSelector from "@/components/TagSelector";
 import TagFormDialog from "@/components/TagFormDialog";
 import { Plus } from "lucide-react";
-
-const DOCUMENT_TYPES = ["Page", "Image", "Vidéo", "Son", "Texte", "PDF", "Présentation", "3D", "Formulaire", "Carte", "Tableau", "Graphique", "Animation", "Jeu", "Quiz", "Simulation", "Autre"];
 
 interface LinkFormProps {
   isOpen: boolean;
@@ -28,6 +27,14 @@ const LinkForm = ({ isOpen, link, tags, onSubmit, onTagCreate, onCancel, reloadT
   const [description, setDescription] = useState(link?.description || "");
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>(link?.tags || []);
   const [isCreateTagDialogOpen, setIsCreateTagDialogOpen] = useState(false);
+  // Tags created from this dialog: the paginated `tags` prop may not contain them (alphabetical page 1 only),
+  // and the selector would then show a selection it cannot name.
+  const [createdTags, setCreatedTags] = useState<Tag[]>([]);
+  const knownTags = useMemo(() => {
+    const known = new Map<string, Tag>();
+    [...tags, ...createdTags].forEach((tag) => known.set(tag.id, tag));
+    return Array.from(known.values());
+  }, [tags, createdTags]);
 
   // Extract current document type from selected tags
   const getCurrentDocumentType = (): string | undefined => {
@@ -53,6 +60,7 @@ const LinkForm = ({ isOpen, link, tags, onSubmit, onTagCreate, onCancel, reloadT
       setSelectedTagIds([]);
       setDocumentType(undefined);
     }
+    setCreatedTags([]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [link, isOpen]);
 
@@ -123,13 +131,12 @@ const LinkForm = ({ isOpen, link, tags, onSubmit, onTagCreate, onCancel, reloadT
         is_system: false,
       });
 
-      // Reload tags to include the newly created tag
+      // Keep the new tag known right away, then refresh the shared list in the background
+      setCreatedTags((previous) => [...previous, createdTag]);
+      setSelectedTagIds((previous) => (previous.includes(createdTag.id) ? previous : [...previous, createdTag.id]));
       if (reloadTags) {
         await reloadTags();
       }
-
-      // Add the newly created tag to selection
-      setSelectedTagIds([...selectedTagIds, createdTag.id]);
 
       // Close dialog
       setIsCreateTagDialogOpen(false);
@@ -197,7 +204,7 @@ const LinkForm = ({ isOpen, link, tags, onSubmit, onTagCreate, onCancel, reloadT
               <div className="col-span-3 space-y-2">
                 <div className="flex gap-2">
                   <div className="flex-1">
-                    <TagSelector tags={tags} selectedTagIds={selectedTagIds} onTagsChange={handleTagsChange} placeholder="Search and select tags..." />
+                    <TagSelector tags={knownTags} selectedTagIds={selectedTagIds} onTagsChange={handleTagsChange} placeholder="Search and select tags..." />
                   </div>
                   <Button type="button" variant="outline" size="icon" onClick={() => setIsCreateTagDialogOpen(true)} title="Create new tag">
                     <Plus className="h-4 w-4" />
