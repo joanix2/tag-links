@@ -1,14 +1,15 @@
 """
 Authentication utilities for JWT tokens
 """
+import os
 from datetime import datetime, timedelta
 from typing import Optional
-from jose import JWTError, jwt
-from passlib.context import CryptContext
+
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
+from jose import JWTError, jwt
+from passlib.context import CryptContext
 from pydantic import BaseModel
-import os
 
 # Configuration
 SECRET_KEY = os.getenv("SECRET_KEY", "your-secret-key-change-this-in-production-123456789")
@@ -49,7 +50,7 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
         expire = datetime.utcnow() + expires_delta
     else:
         expire = datetime.utcnow() + timedelta(minutes=15)
-    
+
     to_encode.update({"exp": expire})
     encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
     return encoded_jwt
@@ -91,14 +92,14 @@ async def get_user_from_api_token(authorization: str) -> Optional[str]:
     """
     if not authorization or not authorization.startswith("Bearer "):
         return None
-    
+
     token = authorization.replace("Bearer ", "").strip()
-    
+
     from src.database import get_driver
     from src.repositories.api_token_repository import APITokenRepository
-    
+
     driver = get_driver()
     token_repo = APITokenRepository(driver)
-    
+
     user_id = token_repo.verify_token(token)
     return user_id

@@ -1,14 +1,16 @@
+from contextlib import asynccontextmanager
+from pathlib import Path
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from contextlib import asynccontextmanager
-from pathlib import Path
+
 from src.config import get_settings
-from src.database import neo4j_connection, init_constraints
-from src.controllers import tag_router, user_router, url_router, file_router
-from src.controllers.auth_controller import router as auth_router
+from src.controllers import file_router, tag_router, url_router, user_router
 from src.controllers.api_token_controller import router as api_token_router
+from src.controllers.auth_controller import router as auth_router
 from src.controllers.public_api_controller import router as public_api_router
+from src.database import init_constraints, neo4j_connection
 
 settings = get_settings()
 
@@ -23,9 +25,9 @@ async def lifespan(app: FastAPI):
         init_constraints()
     else:
         print("✗ Failed to connect to Neo4j")
-    
+
     yield
-    
+
     # Shutdown
     print("Shutting down...")
     neo4j_connection.close()
@@ -87,7 +89,7 @@ if __name__ == "__main__":
     import uvicorn
     uvicorn.run(
         "main:app",
-        host="0.0.0.0",
+        host="0.0.0.0",  # noqa: S104 (bind inside the container)
         port=8000,
         reload=settings.DEBUG
     )

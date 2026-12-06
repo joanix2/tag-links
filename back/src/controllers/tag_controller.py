@@ -1,13 +1,15 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Query, Body
 from typing import List
-from src.models.tag import Tag, TagCreate, TagUpdate, TagWithRelations
-from src.repositories.tag_repository import TagRepository
-from src.database import get_db
-from src.auth import get_current_active_user, TokenData
-from src.services.levenshtein_service import search_by_similarity
-from src.models.url import DOCUMENT_TYPES
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from neo4j import Driver
 from pydantic import BaseModel
+
+from src.auth import TokenData, get_current_active_user
+from src.database import get_db
+from src.models.tag import Tag, TagCreate, TagUpdate, TagWithRelations
+from src.models.url import DOCUMENT_TYPES
+from src.repositories.tag_repository import TagRepository
+from src.services.levenshtein_service import search_by_similarity
 
 router = APIRouter(prefix="/tags", tags=["tags"])
 
@@ -69,10 +71,10 @@ def get_tags(
         items = repo.get_all_by_user(user_id=current_user.user_id, skip=skip, limit=limit)
     else:
         items = repo.get_all_by_user_non_system(user_id=current_user.user_id, skip=skip, limit=limit)
-    
+
     total = repo.count_by_user(user_id=current_user.user_id)
     has_more = (skip + limit) < total
-    
+
     return PaginatedTagResponse(
         items=items,
         total=total,
@@ -91,7 +93,7 @@ def initialize_document_type_tags(
     # Get existing tags to avoid duplicates
     existing_tags = repo.get_all_by_user(current_user.user_id, skip=0, limit=1000)
     existing_tag_names = {tag.name for tag in existing_tags}
-    
+
     # Create missing document type tags
     created_tags = []
     for doc_type in DOCUMENT_TYPES:
@@ -104,9 +106,9 @@ def initialize_document_type_tags(
                 is_system=True  # Mark as system tag
             ))
             created_tags.append(new_tag.name)
-    
+
     return {
-        "message": f"Document type tags initialized",
+        "message": "Document type tags initialized",
         "created": created_tags,
         "total_document_types": len(DOCUMENT_TYPES)
     }
@@ -121,7 +123,7 @@ def initialize_system_tags(
     # Get existing tags to avoid duplicates
     existing_tags = repo.get_all_by_user(current_user.user_id, skip=0, limit=1000)
     existing_tag_names = {tag.name for tag in existing_tags}
-    
+
     # Create missing system tags
     created_tags = []
     for system_tag in SYSTEM_TAGS:
@@ -134,9 +136,9 @@ def initialize_system_tags(
                 is_system=True
             ))
             created_tags.append(new_tag.name)
-    
+
     return {
-        "message": f"System tags initialized",
+        "message": "System tags initialized",
         "created": created_tags,
         "total_system_tags": len(SYSTEM_TAGS)
     }
@@ -153,10 +155,10 @@ def migrate_system_tags(
     """
     # Get all user's tags
     existing_tags = repo.get_all_by_user(current_user.user_id, skip=0, limit=1000)
-    
+
     # System tag names to mark
     system_tag_names = {tag["name"] for tag in SYSTEM_TAGS} | set(DOCUMENT_TYPES)
-    
+
     # Update tags that match system names but aren't marked as system
     updated_tags = []
     for tag in existing_tags:
@@ -174,9 +176,9 @@ def migrate_system_tags(
                     RETURN t
                 """, id=tag.id)
             updated_tags.append(tag.name)
-    
+
     return {
-        "message": f"System tags migrated",
+        "message": "System tags migrated",
         "updated": updated_tags,
         "total_updated": len(updated_tags)
     }
@@ -193,7 +195,7 @@ def search_tags(
 ):
     """
     Search tags by name using Levenshtein distance for fuzzy matching.
-    
+
     Returns tags sorted by similarity to the query (most similar first).
     """
     # Get all user's tags (filtered or not by system tags)
@@ -201,16 +203,16 @@ def search_tags(
         all_tags = repo.get_all_by_user(user_id=current_user.user_id, skip=0, limit=1000)
     else:
         all_tags = repo.get_all_by_user_non_system(user_id=current_user.user_id, skip=0, limit=1000)
-    
+
     # Prepare items for similarity search: (name, tag_object)
     items = [(tag.name, tag) for tag in all_tags]
-    
+
     # Search using Levenshtein distance
     results = search_by_similarity(q, items, threshold=threshold)
-    
+
     # Extract tags from results and apply limit
     matching_tags = [tag for tag, similarity in results[:limit]]
-    
+
     return matching_tags
 
 
@@ -258,13 +260,13 @@ def update_tag(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Tag with id {tag_id} not found"
         )
-    
+
     if existing_tag.is_system:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Cannot modify system tags (favoris, partage, type)"
         )
-    
+
     updated_tag = repo.update(tag_id, tag)
     if not updated_tag:
         raise HTTPException(
@@ -287,7 +289,7 @@ def delete_tag(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Cannot delete system tags (favoris, partage, type)"
         )
-    
+
     if not repo.delete(tag_id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -308,7 +310,7 @@ def create_parent_of_relation(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Cannot create relationship with itself"
         )
-    
+
     if not repo.create_parent_of_relation(parent_id, child_id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -329,7 +331,7 @@ def create_composed_of_relation(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Cannot create relationship with itself"
         )
-    
+
     if not repo.create_composed_of_relation(whole_id, part_id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -350,7 +352,7 @@ def create_related_to_relation(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Cannot create relationship with itself"
         )
-    
+
     if not repo.create_related_to_relation(tag1_id, tag2_id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -373,7 +375,7 @@ def delete_relation(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Invalid relation type. Must be one of: {', '.join(valid_types)}"
         )
-    
+
     if not repo.delete_relation(from_id, to_id, relation_type):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -399,10 +401,10 @@ def merge_tags(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="At least two source tags are required for merging"
         )
-    
+
     # Use the first tag as the target
     target_tag_id = request.source_tag_ids[0]
-    
+
     # Verify all source tags exist and belong to the user
     for tag_id in request.source_tag_ids:
         tag = repo.get_by_id(tag_id)
@@ -422,7 +424,7 @@ def merge_tags(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Cannot merge system tags (favoris, partage, type)"
             )
-    
+
     # Perform the merge
     try:
         result = repo.merge_tags(
@@ -443,7 +445,7 @@ def merge_tags(
             detail=f"Failed to merge tags: {str(e)}"
         )
 
-    
+
     # Perform the merge
     try:
         result = repo.merge_tags(request.source_tag_ids, target_tag_id)

@@ -1,0 +1,23 @@
+lanes:
+  - backlog
+  - todo
+  - doing
+  - qa
+  - done
+users:
+  - claude
+  - joan
+labels:
+  - front
+  - back
+  - ux
+  - infra
+  - ci
+  - tests
+  - docs
+  - tooling
+  - securite
+  - epic
+  - data
+  - design
+  - workflow

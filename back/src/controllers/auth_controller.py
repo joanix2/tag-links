@@ -1,22 +1,24 @@
 """
 Authentication controller for login and registration
 """
+from datetime import timedelta
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
-from datetime import timedelta
+
 from src.auth import (
-    verify_password,
-    create_access_token,
-    get_current_active_user,
+    ACCESS_TOKEN_EXPIRE_MINUTES,
     Token,
     TokenData,
-    ACCESS_TOKEN_EXPIRE_MINUTES
+    create_access_token,
+    get_current_active_user,
+    verify_password,
 )
-from src.models.user import UserCreate, User
-from src.repositories.user_repository import UserRepository
-from src.repositories.tag_repository import TagRepository
 from src.database import get_driver
 from src.models.url import DOCUMENT_TYPES
+from src.models.user import User, UserCreate
+from src.repositories.tag_repository import TagRepository
+from src.repositories.user_repository import UserRepository
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -39,11 +41,11 @@ def get_tag_repository():
 def initialize_document_type_tags(user_id: str, tag_repo: TagRepository):
     """Create all document type tags for a new user"""
     from src.models.tag import TagCreate
-    
+
     # Get existing tags to avoid duplicates
     existing_tags = tag_repo.get_all_by_user(user_id)
     existing_tag_names = {tag.name for tag in existing_tags}
-    
+
     # Create missing document type tags
     for doc_type in DOCUMENT_TYPES:
         if doc_type not in existing_tag_names:
@@ -69,13 +71,13 @@ async def register(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Username already registered"
         )
-    
+
     # Create the user
     new_user = user_repo.create(user)
-    
+
     # Initialize document type tags for the new user
     initialize_document_type_tags(new_user.id, tag_repo)
-    
+
     return new_user
 
 
@@ -87,14 +89,14 @@ async def login(
     """Login and get JWT token"""
     # Get user with password
     user = user_repo.get_user_with_password(form_data.username)
-    
+
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    
+
     # Verify password
     if not verify_password(form_data.password, user.hashed_password):
         raise HTTPException(
@@ -102,21 +104,21 @@ async def login(
             detail="Incorrect username or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    
+
     # Check if user is active
     if not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Inactive user"
         )
-    
+
     # Create access token
     access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = create_access_token(
         data={"sub": user.username, "user_id": user.id},
         expires_delta=access_token_expires
     )
-    
+
     return {"access_token": access_token, "token_type": "bearer"}
 
 

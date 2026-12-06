@@ -1,13 +1,15 @@
 """
 Public API controller - endpoints accessible with API token
 """
-from fastapi import APIRouter, Depends, HTTPException, status, Header
 from typing import List, Optional
-from src.models.url import URL, URLWithTags
-from src.repositories.url_repository import URLRepository
-from src.repositories.tag_repository import TagRepository
-from src.database import get_driver
+
+from fastapi import APIRouter, Depends, Header, HTTPException, status
+
 from src.auth import get_user_from_api_token
+from src.database import get_driver
+from src.models.url import URLWithTags
+from src.repositories.tag_repository import TagRepository
+from src.repositories.url_repository import URLRepository
 
 router = APIRouter(prefix="/public", tags=["Public API"])
 
@@ -30,16 +32,16 @@ async def verify_api_token(authorization: Optional[str] = Header(None)) -> str:
             detail="Authorization header missing",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    
+
     user_id = await get_user_from_api_token(authorization)
-    
+
     if not user_id:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid API token",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    
+
     return user_id
 
 
@@ -52,23 +54,23 @@ async def get_links_by_tag(
 ):
     """
     Get all links for the authenticated user, optionally filtered by tag names
-    
+
     Authentication: Bearer token (API token)
-    
+
     Query parameters:
     - tags: Filter by tag names, comma-separated for multiple tags (e.g., "Partage" or "Favoris,Development")
             When multiple tags are provided, returns links that have ALL specified tags (AND logic)
-    
+
     Examples:
     ```
     # Get all links
     curl -H "Authorization: Bearer YOUR_API_TOKEN" \
          "http://localhost:8000/api/public/links"
-    
+
     # Get links with "Partage" tag
     curl -H "Authorization: Bearer YOUR_API_TOKEN" \
          "http://localhost:8000/api/public/links?tags=Partage"
-    
+
     # Get links with both "Partage" AND "Development" tags
     curl -H "Authorization: Bearer YOUR_API_TOKEN" \
          "http://localhost:8000/api/public/links?tags=Partage,Development"
@@ -77,7 +79,7 @@ async def get_links_by_tag(
     if tags:
         # Split tags by comma and strip whitespace
         tag_list = [t.strip() for t in tags.split(',') if t.strip()]
-        
+
         if len(tag_list) == 1:
             # Single tag filter
             return url_repo.get_by_user_and_tag_name(user_id, tag_list[0])
@@ -97,22 +99,22 @@ async def get_link(
 ):
     """
     Get a specific link by ID
-    
+
     Authentication: Bearer token (API token)
     """
     url = url_repo.get_with_tags(link_id)
-    
+
     if not url:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Link not found"
         )
-    
+
     # Verify the link belongs to the authenticated user
     if url.user_id != user_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access denied"
         )
-    
+
     return url

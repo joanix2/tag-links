@@ -1,6 +1,7 @@
-from pydantic import BaseModel, Field
-from typing import Optional, List
 from datetime import datetime
+from typing import List, Optional
+
+from pydantic import BaseModel, Field
 
 
 class TagBase(BaseModel):
@@ -26,7 +27,7 @@ class Tag(TagBase):
     created_at: datetime
     updated_at: datetime
     is_system: bool = False  # System tags (favoris, partage, type) are hidden from normal lists
-    
+
     class Config:
         from_attributes = True
 
@@ -44,6 +45,6 @@ class TagWithRelations(Tag):
     composed_of: List[Tag] = []
     part_of: List[Tag] = []
     related_to: List[Tag] = []
-    
+
     class Config:
         from_attributes = True

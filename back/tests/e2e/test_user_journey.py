@@ -1,0 +1,252 @@
+"""End-to-end journeys through the public HTTP API, from sign-up to account deletion."""
+import pytest
+
+from tests.e2e.conftest import PASSWORD
+
+pytestmark = pytest.mark.e2e
+
+
+def titles(page):
+    return sorted(item["title"] for item in page["items"])
+
+
+class TestAuthentication:
+    def test_register_login_and_read_profile(self, client, alice):
+        me = alice.get("/auth/me")
+        assert me.status_code == 200
+        assert me.json()["username"] == "alice"
+        assert me.json()["tag_match_mode"] == "OR"
+
+    def test_duplicate_username_is_rejected(self, client, alice):
+        response = client.post("/api/auth/register", json={"username": "alice", "password": PASSWORD})
+        assert response.status_code == 400
+
+    def test_wrong_password_is_rejected(self, client, alice):
+        response = client.post("/api/auth/token", data={"username": "alice", "password": "wrong-password"})
+        assert response.status_code == 401
+
+    @pytest.mark.parametrize("path", ["/api/tags/", "/api/urls/", "/api/auth/me", "/api/tokens/"])
+    def test_protected_routes_need_a_token(self, client, path):
+        assert client.get(path).status_code == 401
+
+
+class TestTags:
+    def test_tag_lifecycle(self, alice):
+        tag = alice.make_tag("python")
+        assert alice.get(f"/tags/{tag['id']}").json()["name"] == "python"
+
+        updated = alice.put(f"/tags/{tag['id']}", json={"name": "python3"})
+        assert updated.status_code == 200
+        assert updated.json()["name"] == "python3"
+
+        assert alice.delete(f"/tags/{tag['id']}").status_code == 204
+        assert alice.get(f"/tags/{tag['id']}").status_code == 404
+
+    def test_system_tags_are_hidden_and_immutable(self, alice):
+        alice.make_tag("visible")
+        default = alice.get("/tags/", params={"limit": 100}).json()
+        assert [t["name"] for t in default["items"]] == ["visible"]
+
+        with_system = alice.get("/tags/", params={"include_system": True, "limit": 100}).json()
+        system = [t for t in with_system["items"] if t["is_system"]]
+        assert {"Favoris", "Partage", "PDF"} <= {t["name"] for t in system}
+
+        assert alice.put(f"/tags/{system[0]['id']}", json={"name": "renamed"}).status_code == 403
+        assert alice.delete(f"/tags/{system[0]['id']}").status_code == 403
+
+    def test_search_is_fuzzy(self, alice):
+        alice.make_tag("python")
+        alice.make_tag("cooking")
+        found = alice.get("/tags/search/", params={"q": "pyhton", "threshold": 0.5})
+        assert found.status_code == 200
+        assert [t["name"] for t in found.json()] == ["python"]
+
+    def test_tags_are_private_to_their_owner(self, alice, bob):
+        alice.make_tag("secret-topic")
+        assert bob.get("/tags/", params={"limit": 100}).json()["items"] == []
+
+
+class TestTagRelations:
+    def test_parent_composed_and_related_relations(self, alice):
+        parent, child, part, other = (alice.make_tag(n) for n in ("parent", "child", "part", "other"))
+        assert alice.post(f"/tags/{parent['id']}/parent-of/{child['id']}").status_code == 201
+        assert alice.post(f"/tags/{parent['id']}/composed-of/{part['id']}").status_code == 201
+        assert alice.post(f"/tags/{parent['id']}/related-to/{other['id']}").status_code == 201
+
+        relations = alice.get(f"/tags/{parent['id']}/relations").json()
+        assert [t["id"] for t in relations["children"]] == [child["id"]]
+        assert [t["id"] for t in relations["composed_of"]] == [part["id"]]
+        assert [t["id"] for t in relations["related_to"]] == [other["id"]]
+        assert alice.get(f"/tags/{child['id']}/relations").json()["parents"][0]["id"] == parent["id"]
+
+    def test_a_tag_cannot_be_related_to_itself(self, alice):
+        tag = alice.make_tag("loop")
+        assert alice.post(f"/tags/{tag['id']}/parent-of/{tag['id']}").status_code == 400
+
+    def test_relation_can_be_deleted(self, alice):
+        parent, child = alice.make_tag("p"), alice.make_tag("c")
+        alice.post(f"/tags/{parent['id']}/parent-of/{child['id']}")
+        assert alice.delete(f"/tags/{parent['id']}/PARENT_OF/{child['id']}").status_code == 204
+        assert alice.get(f"/tags/{parent['id']}/relations").json()["children"] == []
+
+
+class TestLinks:
+    def test_link_lifecycle_with_tags(self, alice):
+        news = alice.make_tag("news")
+        link = alice.make_url("https://example.com/a", "Example A", [news["id"]])
+        assert [t["name"] for t in link["tags"]] == ["news"]
+
+        updated = alice.put(f"/urls/{link['id']}", json={"title": "Renamed"})
+        assert updated.status_code == 200
+        assert updated.json()["title"] == "Renamed"
+
+        assert alice.delete(f"/urls/{link['id']}").status_code == 204
+        assert alice.get("/urls/").json()["total"] == 0
+
+    def test_tag_filter_or_and_untagged(self, alice):
+        a, b = alice.make_tag("a"), alice.make_tag("b")
+        alice.make_url("https://one.test", "one", [a["id"]])
+        alice.make_url("https://two.test", "two", [a["id"], b["id"]])
+        alice.make_url("https://three.test", "three")
+        both = f"{a['id']},{b['id']}"
+
+        assert titles(alice.get("/urls/", params={"tag_ids": a["id"]}).json()) == ["one", "two"]
+        assert titles(alice.get("/urls/", params={"tag_ids": both, "match_mode": "OR"}).json()) == ["one", "two"]
+        assert titles(alice.get("/urls/", params={"tag_ids": both, "match_mode": "AND"}).json()) == ["two"]
+        assert titles(alice.get("/urls/", params={"show_untagged": True}).json()) == ["three"]
+
+    def test_pagination(self, alice):
+        for i in range(5):
+            alice.make_url(f"https://page{i}.test", f"page {i}")
+        first = alice.get("/urls/", params={"skip": 0, "limit": 2}).json()
+        assert (first["total"], len(first["items"]), first["has_more"]) == (5, 2, True)
+        last = alice.get("/urls/", params={"skip": 4, "limit": 2}).json()
+        assert (len(last["items"]), last["has_more"]) == (1, False)
+
+    def test_fuzzy_search_prefers_the_title(self, alice):
+        alice.make_url("https://docs.test/fastapi", "FastAPI documentation")
+        alice.make_url("https://cook.test", "Pasta recipes")
+        found = alice.get("/urls/search/", params={"q": "fastapi"})
+        assert found.status_code == 200
+        assert found.json()[0]["title"] == "FastAPI documentation"
+
+    def test_bulk_delete_only_removes_own_links(self, alice, bob):
+        mine = alice.make_url("https://mine.test", "mine")
+        theirs = bob.make_url("https://theirs.test", "theirs")
+        result = alice.post("/urls/bulk-delete", json={"url_ids": [mine["id"], theirs["id"]]}).json()
+        assert result["deleted"] == 1
+        assert len(result["errors"]) == 1
+        assert bob.get("/urls/").json()["total"] == 1
+
+    def test_csv_bulk_import_merges_duplicates(self, alice):
+        row = {"url": "https://csv.test", "title": "csv", "tags": ["import"]}
+        alice.post("/urls/bulk-import", json={"urls": [row]})
+        alice.post("/urls/bulk-import", json={"urls": [{**row, "tags": ["extra"]}]})
+        page = alice.get("/urls/").json()
+        assert page["total"] == 1
+        assert {t["name"] for t in page["items"][0]["tags"]} == {"import", "extra"}
+
+
+class TestMergeTags:
+    def test_merge_moves_links_without_duplicating_them(self, alice):
+        x, y = alice.make_tag("x"), alice.make_tag("y")
+        alice.make_url("https://only-x.test", "only x", [x["id"]])
+        alice.make_url("https://both.test", "both", [x["id"], y["id"]])
+
+        merged = alice.post(
+            "/tags/merge",
+            json={"source_tag_ids": [x["id"], y["id"]], "target_tag_id": {"name": "xy", "color": "#abcdef"}},
+        )
+        assert merged.status_code == 200, merged.text
+
+        tags = alice.get("/tags/", params={"limit": 100}).json()["items"]
+        assert [t["name"] for t in tags] == ["xy"]
+        page = alice.get("/urls/", params={"tag_ids": tags[0]["id"]}).json()
+        assert titles(page) == ["both", "only x"]
+        assert all(len(item["tags"]) == 1 for item in page["items"])
+
+    def test_merge_needs_two_tags(self, alice):
+        x = alice.make_tag("solo")
+        response = alice.post(
+            "/tags/merge",
+            json={"source_tag_ids": [x["id"]], "target_tag_id": {"name": "n", "color": "#000000"}},
+        )
+        assert response.status_code == 400
+
+
+class TestPublicApiToken:
+    def test_token_gives_read_access_to_links(self, client, alice):
+        tag = alice.make_tag("shared-tag")
+        alice.make_url("https://public.test", "public", [tag["id"]])
+        alice.make_url("https://private.test", "private")
+
+        created = alice.post("/tokens/", json={"name": "ci"})
+        assert created.status_code == 201
+        bearer = {"Authorization": f"Bearer {created.json()['token']}"}
+
+        everything = client.get("/api/public/links", headers=bearer)
+        assert everything.status_code == 200
+        assert sorted(item["title"] for item in everything.json()) == ["private", "public"]
+        filtered = client.get("/api/public/links", headers=bearer, params={"tags": "shared-tag"})
+        assert [item["title"] for item in filtered.json()] == ["public"]
+
+        listed = alice.get("/tokens/").json()
+        assert len(listed) == 1
+        assert listed[0]["token"] != created.json()["token"]  # only shown once, never listed in clear
+
+        assert alice.delete(f"/tokens/{created.json()['id']}").status_code == 204
+        assert client.get("/api/public/links", headers=bearer).status_code == 401
+
+    def test_missing_or_bad_token_is_rejected(self, client):
+        assert client.get("/api/public/links").status_code == 401
+        assert client.get("/api/public/links", headers={"Authorization": "Bearer nope"}).status_code == 401
+
+
+class TestAccountDeletion:
+    def test_deleting_the_account_removes_the_data_and_the_login(self, client, alice, bob):
+        alice.make_tag("gone")
+        alice.make_url("https://gone.test", "gone")
+        bob.make_url("https://kept.test", "kept")
+
+        assert alice.delete("/auth/me").status_code == 204
+
+        login = client.post("/api/auth/token", data={"username": "alice", "password": PASSWORD})
+        assert login.status_code == 401
+        assert bob.get("/urls/").json()["total"] == 1
+
+
+GAP = "Route sans authentification ou sans contrôle du propriétaire (ticket 007-7)"
+
+
+class TestKnownGaps:
+    """Documented security gaps. Each test is a strict xfail: fixing the route makes it XPASS and fails
+    the run, which is the reminder to remove the marker."""
+
+    @pytest.mark.xfail(strict=True, reason=GAP)
+    @pytest.mark.parametrize(
+        "method,path",
+        [
+            ("GET", "/api/users/"),
+            ("GET", "/api/users/{user}"),
+            ("DELETE", "/api/users/{user}"),
+            ("GET", "/api/urls/{url}"),
+            ("DELETE", "/api/urls/{url}"),
+            ("GET", "/api/tags/{tag}"),
+            ("DELETE", "/api/tags/{tag}"),
+            ("GET", "/api/files/"),
+        ],
+    )
+    def test_anonymous_requests_are_rejected(self, client, alice, method, path):
+        ids = {
+            "user": alice.get("/auth/me").json()["id"],
+            "url": alice.make_url("https://alice-only.test", "alice only")["id"],
+            "tag": alice.make_tag("alice-tag")["id"],
+        }
+        response = client.request(method, path.format(**ids))
+        assert response.status_code in (401, 403)
+
+    @pytest.mark.xfail(strict=True, reason=GAP)
+    def test_another_user_cannot_modify_or_delete_a_link(self, alice, bob):
+        link = alice.make_url("https://alice-only.test", "alice only")
+        assert bob.put(f"/urls/{link['id']}", json={"title": "hacked"}).status_code in (403, 404)
+        assert bob.delete(f"/urls/{link['id']}").status_code in (403, 404)

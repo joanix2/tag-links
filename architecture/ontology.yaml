@@ -1,0 +1,77 @@
+# Ontologie de MyLinks (tag-links) : classes, relations et règles du graphe Neo4j.
+# Source de vérité lue par back/tests/test_ontology.py, qui la compare aux modèles
+# Pydantic et aux constantes du backend pour éviter toute dérive.
+version: 1
+store: neo4j
+classes:
+  User:
+    model: src.models.user.User
+    description: Compte utilisateur ; propriétaire de tout le contenu.
+    properties: [id, username, email, full_name, is_active, tag_match_mode, profile_picture, theme, customPrimary, customPrimaryForeground, created_at, updated_at]
+    private_properties: [hashed_password]
+  URL:
+    model: src.models.url.URL
+    description: Lien enregistré par un utilisateur.
+    properties: [id, user_id, url, title, description, created_at, updated_at]
+  File:
+    model: src.models.file.File
+    description: Fichier déposé par un utilisateur.
+    properties: [id, user_id, filename, file_path, file_type, file_size, description, created_at, updated_at]
+  Tag:
+    model: src.models.tag.Tag
+    description: Étiquette d'un utilisateur ; regroupe tags libres et tags système.
+    properties: [id, user_id, name, description, color, is_system, created_at, updated_at]
+    kinds:
+      regular: Tag libre créé par l'utilisateur (is_system = false).
+      system: Tags Favoris et Partage (is_system = true), invisibles dans les listes.
+      document_type: Un tag par type de document (is_system = true, couleur #92400E).
+  APIToken:
+    model: src.models.api_token.APIToken
+    description: Jeton d'accès à l'API publique ; seul son hachage est stocké.
+    properties: [id, name, token, created_at, last_used_at]
+    private_properties: [hashed_token]
+relations:
+  OWNS:
+    from: User
+    to: [URL, File, Tag, APIToken]
+    description: Un contenu appartient à un seul utilisateur.
+  HAS_TAG:
+    from: [URL, File]
+    to: Tag
+    description: Un lien ou un fichier porte des tags (relation plusieurs-à-plusieurs).
+  PARENT_OF:
+    from: Tag
+    to: Tag
+    description: Hiérarchie de tags (parent vers enfant).
+  COMPOSED_OF:
+    from: Tag
+    to: Tag
+    description: Un tag composé regroupe des tags parties.
+  RELATED_TO:
+    from: Tag
+    to: Tag
+    description: Association libre entre deux tags (lue dans les deux sens).
+vocabularies:
+  system_tag_names: [Favoris, Partage]
+  document_types: [Page, Image, Vidéo, Son, Texte, PDF, Présentation, 3D, Formulaire, Carte, Tableau, Graphique, Animation, Jeu, Quiz, Simulation, Autre]
+  tag_match_mode: [OR, AND]
+constraints:
+  - id: tag_user_name_unique
+    statement: Un utilisateur n'a pas deux tags de même nom.
+    enforced_by: contrainte Neo4j (back/migrations/add_unique_constraint_tags.py)
+  - id: system_tags_immutable
+    statement: Un tag système ne peut être ni modifié, ni supprimé, ni fusionné.
+    enforced_by: back/src/controllers/tag_controller.py (HTTP 400/403)
+  - id: system_tags_hidden
+    statement: Les tags système n'apparaissent dans les listes que si include_system est demandé.
+    enforced_by: back/src/controllers/tag_controller.py
+  - id: merge_without_duplicates
+    statement: Fusionner des tags reporte leurs liens sur le tag cible sans créer de relation en double.
+    enforced_by: back/src/controllers/tag_controller.py (POST /api/tags/merge)
+  - id: token_hashed
+    statement: Le jeton API n'est montré qu'à la création ; la base ne garde que son hachage.
+    enforced_by: back/src/repositories/api_token_repository.py
+gaps:
+  - id: document_type_disjoint
+    statement: Un lien ne devrait porter qu'un seul tag de type de document (règle citée dans TODO.md).
+    status: non appliquée par le backend ; vérifier le formulaire du front (LinkForm.tsx).

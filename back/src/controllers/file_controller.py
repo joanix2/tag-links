@@ -1,9 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Query
 from typing import List
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from neo4j import Driver
+
+from src.database import get_db
 from src.models.file import File, FileCreate, FileUpdate, FileWithTags
 from src.repositories.file_repository import FileRepository
-from src.database import get_db
-from neo4j import Driver
 
 router = APIRouter(prefix="/files", tags=["files"])
 

@@ -23,6 +23,7 @@ type AuthContextType = {
   signUp: (username: string, password: string, email?: string, full_name?: string) => Promise<void>;
   signOut: () => void;
   refreshUser: () => Promise<void>;
+  resetPassword: (email: string) => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -197,6 +198,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     });
   };
 
+  // The backend has no password-reset endpoint yet (ticket 005-36): fail explicitly
+  // instead of leaving ResetPasswordPage calling an undefined function.
+  const resetPassword = async (_email: string): Promise<void> => {
+    throw new Error("Password reset is not available yet");
+  };
+
   const refreshUser = async () => {
     const storedToken = localStorage.getItem("token");
     if (storedToken) {
@@ -228,6 +235,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         signUp,
         signOut,
         refreshUser,
+        resetPassword,
       }}
     >
       {children}

@@ -1,6 +1,7 @@
-from pydantic import BaseModel, Field
-from typing import Optional, List, Literal
 from datetime import datetime
+from typing import List, Literal, Optional
+
+from pydantic import BaseModel, Field
 
 # Document types available - kept for tag creation/identification
 DOCUMENT_TYPES = [
@@ -69,7 +70,7 @@ class URL(URLBase):
     user_id: str
     created_at: datetime
     updated_at: datetime
-    
+
     class Config:
         from_attributes = True
 
@@ -77,7 +78,7 @@ class URL(URLBase):
 class URLWithTags(URL):
     """URL with its tags"""
     tags: List['Tag'] = []
-    
+
     class Config:
         from_attributes = True
 
@@ -86,7 +87,7 @@ class URLWithUser(URL):
     """URL with its owner"""
     user: Optional['User'] = None
     tags: List['Tag'] = []
-    
+
     class Config:
         from_attributes = True
 
@@ -94,5 +95,6 @@ class URLWithUser(URL):
 # Avoid circular imports
 from .tag import Tag
 from .user import User
+
 URLWithTags.model_rebuild()
 URLWithUser.model_rebuild()
