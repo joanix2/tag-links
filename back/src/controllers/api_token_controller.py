@@ -1,12 +1,14 @@
 """
 API Token controller for managing user API tokens
 """
-from fastapi import APIRouter, Depends, HTTPException, status
 from typing import List
+
+from fastapi import APIRouter, Depends, HTTPException, status
+
+from src.auth import TokenData, get_current_active_user
+from src.database import get_driver
 from src.models.api_token import APIToken, APITokenCreate
 from src.repositories.api_token_repository import APITokenRepository
-from src.database import get_driver
-from src.auth import get_current_active_user, TokenData
 
 router = APIRouter(prefix="/api-tokens", tags=["API Tokens"])
 
@@ -28,10 +30,10 @@ async def create_api_token(
     The token is only shown once - save it securely!
     """
     api_token, plain_token = token_repo.create(token_data, current_user.user_id)
-    
+
     # Return the token with the plain value (only time it's shown)
     api_token.token = plain_token
-    
+
     return api_token
 
 
@@ -52,11 +54,11 @@ async def delete_api_token(
 ):
     """Delete an API token"""
     deleted = token_repo.delete(token_id, current_user.user_id)
-    
+
     if not deleted:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="API token not found"
         )
-    
+
     return None

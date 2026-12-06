@@ -50,3 +50,10 @@ neo4j/logs/
 *.pem
 *.key
 id_rsa*
+
+# Graphify cache
+graphify-out/cache/
+
+# Playwright
+test-results/
+playwright-report/

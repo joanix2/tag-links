@@ -10,6 +10,8 @@ addopts = [
     "--disable-warnings"
 ]
 markers = [
+    "unit: tests that never touch Neo4j (run without a database)",
+    "e2e: end-to-end API journeys against a real Neo4j",
     "slow: marks tests as slow",
     "integration: marks tests as integration tests",
 ]
@@ -26,3 +28,27 @@ exclude_lines = [
     "raise NotImplementedError",
     "if __name__ == .__main__.:",
 ]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["migrations", "venv"]
+
+[tool.ruff.lint]
+# E/W: pycodestyle, F: pyflakes, I: isort, B: bugbear, S: bandit security
+select = ["E", "W", "F", "I", "B", "S"]
+ignore = [
+    "B008",  # FastAPI uses Depends() in argument defaults
+    "B904",  # `raise HTTPException(...)` inside `except` is the FastAPI idiom; chaining adds nothing here
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]  # assert and test passwords are expected in tests
+"src/models/*.py" = ["E402"]  # forward references: imports sit at the bottom to avoid circular imports
+"src/repositories/url_repository.py" = ["E501"]  # long Cypher queries
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
+check_untyped_defs = false
+files = ["src", "main.py"]

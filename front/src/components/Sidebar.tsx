@@ -1,3 +1,4 @@
+import { DOCUMENT_TYPES } from "@/config/documentTypes";
 import { useState, useEffect } from "react";
 import { Tag } from "@/types";
 import { Plus, Search, TagIcon, Merge, X, Loader2, Heart, Share2, FileText } from "lucide-react";
@@ -37,9 +38,6 @@ const Sidebar = ({ tags, selectedTags, onTagSelect, onTagCreate, onTagUpdate, on
 
   const { showUntagged, toggleUntagged, handleTagMerge, selectedTagsData, tagMatchMode, setTagMatchMode } = useAppLayout();
   const { fetchApi } = useApi();
-
-  // Document types list (matching backend DOCUMENT_TYPES)
-  const DOCUMENT_TYPES = ["Page", "Image", "Vidéo", "Son", "Texte", "PDF", "Présentation", "3D", "Formulaire", "Carte", "Tableau", "Graphique", "Animation", "Jeu", "Quiz", "Simulation", "Autre"];
 
   // Find special tags by name
   const favoritesTag = tags.find((tag) => tag.name.toLowerCase() === "favoris");

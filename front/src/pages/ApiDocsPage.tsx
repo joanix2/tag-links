@@ -97,7 +97,11 @@ export default function ApiDocsPage() {
                   <code className="bg-muted px-1.5 py-0.5 rounded">tags</code> (optional) - Filter links by tag names, comma-separated for multiple tags
                 </li>
                 <li className="text-muted-foreground ml-4">• Single tag: Returns links with that tag</li>
-                <li className="text-muted-foreground ml-4">• Multiple tags: Returns links with ALL specified tags (AND logic)</li>
+                <li className="text-muted-foreground ml-4">• Multiple tags: Returns links with ALL specified tags (AND logic, the default)</li>
+                <li>
+                  <code className="bg-muted px-1.5 py-0.5 rounded">match</code> (optional) - <code className="bg-muted px-1.5 py-0.5 rounded">AND</code> (default) or <code className="bg-muted px-1.5 py-0.5 rounded">OR</code>: how several tags combine
+                </li>
+                <li className="text-muted-foreground ml-4">• OR: Returns links with at least one of the specified tags</li>
               </ul>
 
               <h5 className="font-medium text-sm mb-2">Example Requests</h5>
@@ -116,7 +120,11 @@ curl -H "Authorization: Bearer YOUR_TOKEN" \\
 
 # Get links with BOTH "Partage" AND "Development" tags
 curl -H "Authorization: Bearer YOUR_TOKEN" \\
-  "${apiUrl}/public/links?tags=Partage,Development"`}
+  "${apiUrl}/public/links?tags=Partage,Development"
+
+# Get links with "Partage" OR "Development" (any of the tags)
+curl -H "Authorization: Bearer YOUR_TOKEN" \\
+  "${apiUrl}/public/links?tags=Partage,Development&match=OR"`}
               </CodeBlock>
 
               <h5 className="font-medium text-sm mb-2 mt-4">Example Response</h5>

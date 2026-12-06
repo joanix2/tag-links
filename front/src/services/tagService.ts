@@ -79,3 +79,10 @@ export function hasSpecialTag(link: Link, tags: Tag[], tagName: string): boolean
   const specialTag = tags.find((t) => t.name.toLowerCase() === tagName.toLowerCase());
   return specialTag ? link.tags.includes(specialTag.id) : false;
 }
+
+/**
+ * Sort tags alphabetically, ignoring case and accents (French collation).
+ */
+export function sortTagsByName<T extends { name: string }>(tags: T[]): T[] {
+  return [...tags].sort((a, b) => a.name.localeCompare(b.name, "fr", { sensitivity: "base" }));
+}

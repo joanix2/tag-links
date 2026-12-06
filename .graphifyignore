@@ -1,0 +1,9 @@
+.vscode/
+node_modules/
+dist/
+*.lock
+bun.lockb
+package-lock.json
+liens_title_url_tags_date.csv
+front/public/
+.agentkanban/forecast/

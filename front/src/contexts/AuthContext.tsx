@@ -23,6 +23,8 @@ type AuthContextType = {
   signUp: (username: string, password: string, email?: string, full_name?: string) => Promise<void>;
   signOut: () => void;
   refreshUser: () => Promise<void>;
+  resetPassword: (email: string) => Promise<void>;
+  confirmPasswordReset: (token: string, password: string) => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -197,6 +199,28 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     });
   };
 
+  // Asks the backend to mail a reset link (it answers the same whether or not the address is known).
+  const resetPassword = async (email: string): Promise<void> => {
+    const response = await fetch(`${API_URL}${API_ENDPOINTS.AUTH_FORGOT_PASSWORD}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email }),
+    });
+    if (!response.ok) throw new Error("Could not request a password reset");
+  };
+
+  const confirmPasswordReset = async (token: string, password: string): Promise<void> => {
+    const response = await fetch(`${API_URL}${API_ENDPOINTS.AUTH_RESET_PASSWORD}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token, password }),
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(typeof data.detail === "string" ? data.detail : "Could not reset the password");
+    }
+  };
+
   const refreshUser = async () => {
     const storedToken = localStorage.getItem("token");
     if (storedToken) {
@@ -228,6 +252,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         signUp,
         signOut,
         refreshUser,
+        resetPassword,
+        confirmPasswordReset,
       }}
     >
       {children}

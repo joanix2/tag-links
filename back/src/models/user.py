@@ -1,6 +1,7 @@
-from pydantic import BaseModel, Field, EmailStr
-from typing import Optional, List
 from datetime import datetime
+from typing import List, Optional
+
+from pydantic import BaseModel, EmailStr, Field
 
 
 class UserBase(BaseModel):
@@ -40,7 +41,7 @@ class User(UserBase):
     customPrimaryForeground: Optional[str] = None  # Custom primary foreground color (HSL format)
     created_at: datetime
     updated_at: datetime
-    
+
     class Config:
         from_attributes = True
 
@@ -54,12 +55,13 @@ class UserWithContent(User):
     """User with their URLs and Files"""
     urls: List['URL'] = []
     files: List['File'] = []
-    
+
     class Config:
         from_attributes = True
 
 
 # Avoid circular imports
-from .url import URL
 from .file import File
+from .url import URL
+
 UserWithContent.model_rebuild()

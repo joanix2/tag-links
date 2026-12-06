@@ -1,16 +1,19 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Query
-from fastapi.responses import StreamingResponse
+import csv
+import io
 from typing import List, Optional
-from src.models.url import URL, URLCreate, URLUpdate, URLWithTags, DOCUMENT_TYPES
-from src.repositories.url_repository import URLRepository
-from src.repositories.tag_repository import TagRepository
-from src.database import get_db
-from src.auth import get_current_active_user, TokenData
-from src.services.levenshtein_service import search_by_similarity
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
 from neo4j import Driver
 from pydantic import BaseModel
-import io
-import csv
+
+from src.auth import TokenData, get_current_active_user
+from src.database import get_db
+from src.models.url import DOCUMENT_TYPES, URL, URLCreate, URLUpdate, URLWithTags
+from src.ownership import only_owned, owned_or_404, require_self
+from src.repositories.tag_repository import TagRepository
+from src.repositories.url_repository import URLRepository
+from src.services.levenshtein_service import search_by_similarity
 
 router = APIRouter(prefix="/urls", tags=["urls"])
 
@@ -85,7 +88,7 @@ def bulk_import_urls(
                     "error": "Title is required and cannot be empty"
                 })
                 continue
-            
+
             if not link_data.url or not link_data.url.strip():
                 errors.append({
                     "line": line_number,
@@ -103,16 +106,17 @@ def bulk_import_urls(
                     tag_ids.append(tag_map[tag_name_lower])
                 else:
                     # Create new tag
-                    from src.models.tag import TagCreate
                     import random
+
+                    from src.models.tag import TagCreate
                     colors = ["#ef4444", "#f59e0b", "#10b981", "#3b82f6", "#6366f1", "#8b5cf6", "#ec4899"]
-                    
+
                     # Check if this is a system tag
                     is_system = tag_name in SYSTEM_TAG_NAMES
-                    
+
                     new_tag = tag_repo.create(TagCreate(
                         name=tag_name,
-                        color=random.choice(colors),
+                        color=random.choice(colors),  # noqa: S311 (cosmetic tag colour)
                         user_id=current_user.user_id,
                         is_system=is_system
                     ))
@@ -121,22 +125,22 @@ def bulk_import_urls(
 
             # Check if URL already exists for this user
             existing_url = url_repo.get_by_url_and_user(link_data.url, current_user.user_id)
-            
+
             if existing_url:
                 # URL exists - merge tags
                 existing_tag_ids = [tag.id for tag in existing_url.tags]
                 # Combine existing and new tags (no duplicates)
                 merged_tag_ids = list(set(existing_tag_ids + tag_ids))
-                
+
                 # Update the URL with merged tags and potentially new description
                 from src.models.url import URLUpdate
                 update_data = URLUpdate(tag_ids=merged_tag_ids)
-                
+
                 # Update description if provided and not empty
                 if link_data.description and link_data.description.strip():
                     # Keep the existing description if new one is empty
                     update_data.description = link_data.description
-                
+
                 url_repo.update(existing_url.id, update_data)
                 success_count += 1
             else:
@@ -148,7 +152,7 @@ def bulk_import_urls(
                         from datetime import datetime
                         # Try to parse ISO format date
                         created_at = datetime.fromisoformat(link_data.created_at.replace('Z', '+00:00'))
-                    except (ValueError, AttributeError) as e:
+                    except (ValueError, AttributeError):
                         # If parsing fails, log warning but continue with current datetime
                         errors.append({
                             "line": line_number,
@@ -166,7 +170,7 @@ def bulk_import_urls(
                     tag_ids=tag_ids,
                     created_at=created_at
                 )
-                
+
                 url_repo.create(url_create)
                 success_count += 1
 
@@ -177,7 +181,7 @@ def bulk_import_urls(
                 error_message = "Duplicate URL detected"
             elif "validation" in error_message.lower():
                 error_message = f"Validation error: {error_message}"
-            
+
             errors.append({
                 "line": line_number,
                 "url": link_data.url if hasattr(link_data, 'url') else "N/A",
@@ -198,15 +202,19 @@ def create_url(
     """Create a new URL linked to the authenticated user"""
     # Override user_id with the authenticated user's ID
     url.user_id = current_user.user_id
-    
+
+    # Only the user's own tags can be attached
+    for tag_id in url.tag_ids:
+        owned_or_404(tag_repo.get_by_id(tag_id), current_user, "Tag", tag_id)
+
     try:
         created_url = url_repo.create(url)
-        
+
         # Return URL with tags
         url_with_tags = url_repo.get_with_tags(created_url.id)
         if not url_with_tags:
             return created_url  # Fallback to URL without tags
-        
+
         return url_with_tags
     except Exception as e:
         raise HTTPException(
@@ -227,7 +235,7 @@ def get_urls(
 ):
     """
     Get URLs for the authenticated user with optional tag filtering.
-    
+
     - **tag_ids**: Comma-separated tag IDs (e.g., "id1,id2,id3")
     - **match_mode**: "OR" (any tag) or "AND" (all tags) - default is "OR"
     - **show_untagged**: If true, only return URLs without any tags
@@ -237,7 +245,7 @@ def get_urls(
     tag_id_list = []
     if tag_ids and tag_ids.strip():
         tag_id_list = [tid.strip() for tid in tag_ids.split(",") if tid.strip()]
-    
+
     # If filtering by tags or untagged
     if tag_id_list or show_untagged:
         items, total = repo.filter_by_tags(
@@ -252,9 +260,9 @@ def get_urls(
         # No filtering - get all URLs
         items = repo.get_by_user_with_tags(user_id=current_user.user_id, skip=skip, limit=limit)
         total = repo.count_by_user(user_id=current_user.user_id)
-    
+
     has_more = (skip + limit) < total
-    
+
     return PaginatedURLResponse(
         items=items,
         total=total,
@@ -276,7 +284,7 @@ def get_url_ids(
     """
     Get only the IDs of URLs matching the filters.
     Useful for bulk operations like "select all".
-    
+
     - **tag_ids**: Comma-separated tag IDs (e.g., "id1,id2,id3")
     - **match_mode**: "OR" (any tag) or "AND" (all tags) - default is "OR"
     - **show_untagged**: If true, only return URLs without any tags
@@ -286,7 +294,7 @@ def get_url_ids(
     tag_id_list = []
     if tag_ids and tag_ids.strip():
         tag_id_list = [tid.strip() for tid in tag_ids.split(",") if tid.strip()]
-    
+
     # Get IDs based on filters
     if search_term and search_term.strip():
         # If there's a search term, get all matching URLs first
@@ -301,7 +309,7 @@ def get_url_ids(
             )
         else:
             urls = repo.get_by_user_with_tags(user_id=current_user.user_id, skip=0, limit=10000)
-        
+
         # Filter by search term using Levenshtein
         filtered_urls = search_by_similarity(urls, search_term, threshold=0.3)
         url_ids = [url.id for url in filtered_urls]
@@ -322,7 +330,7 @@ def get_url_ids(
         urls = repo.get_by_user_with_tags(user_id=current_user.user_id, skip=0, limit=10000)
         total = repo.count_by_user(user_id=current_user.user_id)
         url_ids = [url.id for url in urls]
-    
+
     return URLIdsResponse(
         ids=url_ids,
         total=total
@@ -337,15 +345,14 @@ def export_urls_csv(
 ):
     """
     Export selected URLs to CSV format.
-    
+
     - **url_ids**: List of URL IDs to export
-    
+
     Returns a CSV file with columns: title,url,tags,description,created_at
     """
     # Fetch all URLs with their tags in a single query
-    from neo4j import Driver
     driver = repo.driver
-    
+
     with driver.session() as session:
         result = session.run("""
             MATCH (u:User {id: $user_id})-[:OWNS]->(url:URL)
@@ -354,22 +361,22 @@ def export_urls_csv(
             RETURN url, collect(tag) as tags
             ORDER BY url.created_at DESC
         """, user_id=current_user.user_id, url_ids=url_ids)
-        
+
         # Create CSV in memory
         output = io.StringIO()
         writer = csv.writer(output)
-        
+
         # Write header
         writer.writerow(['title', 'url', 'tags', 'description', 'created_at'])
-        
+
         # Write data rows
         for record in result:
             url_node = record["url"]
             tags_nodes = record["tags"]
-            
+
             # Get tag names and join with semicolon
             tag_names = ';'.join([tag["name"] for tag in tags_nodes if tag]) if tags_nodes else ''
-            
+
             # Format created_at as YYYY-MM-DD
             created_at = url_node.get("created_at", "")
             if created_at:
@@ -381,9 +388,9 @@ def export_urls_csv(
                     try:
                         dt = datetime.fromisoformat(created_at.replace('Z', '+00:00'))
                         created_at = dt.strftime('%Y-%m-%d')
-                    except:
-                        pass
-            
+                    except ValueError:
+                        pass  # keep the original value when it is not an ISO date
+
             writer.writerow([
                 url_node.get("title", ""),
                 url_node.get("url", ""),
@@ -391,15 +398,15 @@ def export_urls_csv(
                 url_node.get("description", ""),
                 created_at
             ])
-    
+
     # Get CSV content
     csv_content = output.getvalue()
     output.close()
-    
+
     # Return as downloadable file
     from datetime import datetime
     filename = f"links_export_{datetime.now().strftime('%Y-%m-%d')}.csv"
-    
+
     return StreamingResponse(
         io.BytesIO(csv_content.encode('utf-8')),
         media_type="text/csv",
@@ -418,89 +425,82 @@ def search_urls(
     """
     Search URLs by title, description, or URL using Levenshtein distance for fuzzy matching.
     Prioritizes matches in the title over matches in description or URL.
-    
+
     Returns URLs sorted by similarity to the query (most similar first).
     """
     from src.services.levenshtein_service import levenshtein_similarity
-    
+
     # Get all user's URLs
     all_urls = repo.get_by_user_with_tags(user_id=current_user.user_id, skip=0, limit=10000)
-    
+
     # Calculate weighted similarity for each URL
     results = []
     for url in all_urls:
         # Calculate similarity for title (weight: 3x)
         title_similarity = levenshtein_similarity(q, url.title)
-        
+
         # Calculate similarity for full text (title + description + URL)
         full_text = f"{url.title} {url.description or ''} {url.url}".strip()
         full_similarity = levenshtein_similarity(q, full_text)
-        
+
         # Weighted score: prioritize title matches heavily
         # If title matches well (>0.5), boost the score significantly
         if title_similarity > 0.5:
             weighted_similarity = title_similarity * 0.7 + full_similarity * 0.3
         else:
             weighted_similarity = title_similarity * 0.4 + full_similarity * 0.6
-        
+
         if weighted_similarity >= threshold:
             results.append((url, weighted_similarity))
-    
+
     # Sort by weighted similarity (highest first)
     results.sort(key=lambda x: x[1], reverse=True)
-    
+
     # Extract URLs and apply limit
     matching_urls = [url for url, similarity in results[:limit]]
-    
+
     return matching_urls
 
 
 @router.get("/by-user/{user_id}", response_model=List[URL])
 def get_urls_by_user(
     user_id: str,
-    repo: URLRepository = Depends(get_url_repository)
+    repo: URLRepository = Depends(get_url_repository),
+    current_user: TokenData = Depends(get_current_active_user)
 ):
-    """Get all URLs owned by a user"""
+    """Get all URLs of the current user (other users' URLs are never exposed)"""
+    require_self(user_id, current_user)
     return repo.get_by_user(user_id)
 
 
 @router.get("/by-tag/{tag_id}", response_model=List[URL])
 def get_urls_by_tag(
     tag_id: str,
-    repo: URLRepository = Depends(get_url_repository)
+    repo: URLRepository = Depends(get_url_repository),
+    current_user: TokenData = Depends(get_current_active_user)
 ):
-    """Get all URLs with a specific tag"""
-    return repo.get_by_tag(tag_id)
+    """Get the current user's URLs that carry a specific tag"""
+    return only_owned(repo.get_by_tag(tag_id), current_user)
 
 
 @router.get("/{url_id}", response_model=URL)
 def get_url(
     url_id: str,
-    repo: URLRepository = Depends(get_url_repository)
+    repo: URLRepository = Depends(get_url_repository),
+    current_user: TokenData = Depends(get_current_active_user)
 ):
-    """Get a URL by ID"""
-    url = repo.get_by_id(url_id)
-    if not url:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"URL with id {url_id} not found"
-        )
-    return url
+    """Get one of the current user's URLs"""
+    return owned_or_404(repo.get_by_id(url_id), current_user, "URL", url_id)
 
 
 @router.get("/{url_id}/tags", response_model=URLWithTags)
 def get_url_with_tags(
     url_id: str,
-    repo: URLRepository = Depends(get_url_repository)
+    repo: URLRepository = Depends(get_url_repository),
+    current_user: TokenData = Depends(get_current_active_user)
 ):
-    """Get a URL with all its tags"""
-    url = repo.get_with_tags(url_id)
-    if not url:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"URL with id {url_id} not found"
-        )
-    return url
+    """Get one of the current user's URLs with all its tags"""
+    return owned_or_404(repo.get_with_tags(url_id), current_user, "URL", url_id)
 
 
 @router.put("/{url_id}", response_model=URLWithTags)
@@ -512,14 +512,13 @@ def update_url(
     current_user: TokenData = Depends(get_current_active_user)
 ):
     """Update a URL"""
-    # Get the old URL to verify it exists
-    old_url = url_repo.get_by_id(url_id)
-    if not old_url:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"URL with id {url_id} not found"
-        )
-    
+    # The URL must exist and belong to the current user
+    owned_or_404(url_repo.get_by_id(url_id), current_user, "URL", url_id)
+
+    # Only the user's own tags can be attached
+    for tag_id in url.tag_ids or []:
+        owned_or_404(tag_repo.get_by_id(tag_id), current_user, "Tag", tag_id)
+
     # Update the URL
     updated_url = url_repo.update(url_id, url)
     if not updated_url:
@@ -527,7 +526,7 @@ def update_url(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"URL with id {url_id} not found"
         )
-    
+
     # Return URL with tags
     url_with_tags = url_repo.get_with_tags(url_id)
     if not url_with_tags:
@@ -535,16 +534,18 @@ def update_url(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"URL with id {url_id} not found"
         )
-    
+
     return url_with_tags
 
 
 @router.delete("/{url_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_url(
     url_id: str,
-    repo: URLRepository = Depends(get_url_repository)
+    repo: URLRepository = Depends(get_url_repository),
+    current_user: TokenData = Depends(get_current_active_user)
 ):
-    """Delete a URL"""
+    """Delete one of the current user's URLs"""
+    owned_or_404(repo.get_by_id(url_id), current_user, "URL", url_id)
     if not repo.delete(url_id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -581,14 +582,14 @@ def bulk_delete_urls(
                     "error": "URL not found"
                 })
                 continue
-            
+
             if url.user_id != current_user.user_id:
                 errors.append({
                     "url_id": url_id,
                     "error": "Unauthorized - URL belongs to another user"
                 })
                 continue
-            
+
             # Delete the URL
             if repo.delete(url_id):
                 deleted_count += 1
@@ -610,9 +611,13 @@ def bulk_delete_urls(
 def add_tag_to_url(
     url_id: str,
     tag_id: str,
-    repo: URLRepository = Depends(get_url_repository)
+    repo: URLRepository = Depends(get_url_repository),
+    tag_repo: TagRepository = Depends(get_tag_repository),
+    current_user: TokenData = Depends(get_current_active_user)
 ):
-    """Add a tag to a URL"""
+    """Add one of the current user's tags to one of the current user's URLs"""
+    owned_or_404(repo.get_by_id(url_id), current_user, "URL", url_id)
+    owned_or_404(tag_repo.get_by_id(tag_id), current_user, "Tag", tag_id)
     if not repo.add_tag(url_id, tag_id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -625,9 +630,11 @@ def add_tag_to_url(
 def remove_tag_from_url(
     url_id: str,
     tag_id: str,
-    repo: URLRepository = Depends(get_url_repository)
+    repo: URLRepository = Depends(get_url_repository),
+    current_user: TokenData = Depends(get_current_active_user)
 ):
-    """Remove a tag from a URL"""
+    """Remove a tag from one of the current user's URLs"""
+    owned_or_404(repo.get_by_id(url_id), current_user, "URL", url_id)
     if not repo.remove_tag(url_id, tag_id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
