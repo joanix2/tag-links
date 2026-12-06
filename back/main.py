@@ -60,6 +60,8 @@ app.include_router(public_api_router, prefix="/api")
 assets_path = Path("assets")
 assets_path.mkdir(exist_ok=True)
 app.mount("/assets", StaticFiles(directory="assets"), name="assets")
+# Same files under /api/assets, so they are reachable through the /api reverse proxy
+app.mount("/api/assets", StaticFiles(directory="assets"), name="api_assets")
 
 
 @app.get("/")

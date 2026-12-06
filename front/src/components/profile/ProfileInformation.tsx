@@ -29,9 +29,9 @@ export function ProfileInformation() {
   // Get profile picture URL
   const getProfilePictureUrl = () => {
     if (user?.profile_picture) {
-      const baseUrl = API_URL.replace(/\/api$/, "");
+      // Profile pictures are served by the backend under /api/assets
       // Add timestamp to prevent browser caching
-      return `${baseUrl}/assets/${user.profile_picture}?t=${imageTimestamp}`;
+      return `${API_URL}/assets/${user.profile_picture}?t=${imageTimestamp}`;
     }
     return undefined;
   };

@@ -223,10 +223,10 @@ export function AppLayout({ children }: AppLayoutProps) {
   // Get profile picture URL
   const getProfilePictureUrl = () => {
     if (user?.profile_picture) {
-      // API_URL already contains /api, so we need to remove it and add /assets
-      const baseUrl = API_URL.replace(/\/api$/, "");
+      // Profile pictures are served by the backend under /api/assets
+      // (the front's own /assets path holds its build files)
       // Add timestamp to prevent browser caching
-      return `${baseUrl}/assets/${user.profile_picture}?t=${Date.now()}`;
+      return `${API_URL}/assets/${user.profile_picture}?t=${Date.now()}`;
     }
     return undefined;
   };

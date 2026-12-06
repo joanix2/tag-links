@@ -159,7 +159,7 @@ const LinksView = ({
     setIsExporting(true);
     try {
       const token = localStorage.getItem("token");
-      const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+      const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000/api";
 
       // Call backend to generate CSV
       const response = await fetch(`${API_URL}/urls/export/csv`, {

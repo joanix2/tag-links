@@ -6,48 +6,56 @@ on:
       - main
   workflow_dispatch:
 
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  # Public URL of the API, baked into the front at build time
+  VITE_API_URL: https://mylinks.fun/api
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Deploy to VPS
-        uses: appleboy/ssh-action@v1.0.0
+      - name: Deploy to VPS (docker compose)
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          VITE_API_URL: ${{ env.VITE_API_URL }}
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USERNAME }}
           key: ${{ secrets.VPS_SSH_KEY }}
           port: ${{ secrets.VPS_PORT || 22 }}
+          envs: VITE_API_URL
+          command_timeout: 30m
           script: |
-            # Navigate to the project directory
+            set -e
             cd ${{ secrets.VPS_PROJECT_PATH || '/var/www/tag-link' }}
 
-            # Pull latest changes
-            git pull origin main
+            echo "==> Pulling latest code"
+            git pull --ff-only origin main
 
-            # Backend deployment
-            cd back
+            echo "==> Setting VITE_API_URL=$VITE_API_URL in .env"
+            touch .env
+            if grep -q '^VITE_API_URL=' .env; then
+              sed -i "s|^VITE_API_URL=.*|VITE_API_URL=$VITE_API_URL|" .env
+            else
+              echo "VITE_API_URL=$VITE_API_URL" >> .env
+            fi
 
-            # Install Python dependencies
-            pip install -r requirements.txt
+            if docker compose version >/dev/null 2>&1; then
+              DC="docker compose"
+            else
+              DC="docker-compose"
+            fi
 
-            # Restart backend service (adjust based on your setup)
-            sudo systemctl restart tag-link-backend || true
+            echo "==> Rebuilding and restarting containers"
+            $DC up -d --build --remove-orphans
 
-            # Frontend deployment
-            cd ../front
+            echo "==> Cleaning dangling images"
+            docker image prune -f
 
-            # Install Node dependencies and build
-            npm install
-            npm run build
-
-            # Copy built files to web server directory (if using nginx/apache)
-            # sudo cp -r dist/* /var/www/html/tag-link/ || true
-
-            # Restart frontend service (if using PM2 or similar)
-            # pm2 restart tag-link-frontend || true
-
+            $DC ps
             echo "Deployment completed successfully!"
