@@ -63,3 +63,25 @@ test.describe("link form", () => {
     expect(created.tags).toHaveLength(1);
   });
 });
+
+test.describe("graph view", () => {
+  test("shows every link and tag as a node, with zoom and fit controls", async ({ page }) => {
+    const tags = [makeTag("t1", "alpha"), makeTag("t2", "beta")];
+    const links = [makeLink("u1", "First", [tags[0]]), makeLink("u2", "Second", tags)];
+    await mockApi(page, { links, tags });
+    await signIn(page);
+    await page.getByRole("button", { name: /graph/i }).first().click();
+    await expect(page.locator("svg g circle")).toHaveCount(4);
+    await expect(page.getByRole("button", { name: "Zoom in" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Fit graph to screen" })).toBeVisible();
+    await page.getByRole("button", { name: "Fit graph to screen" }).click();
+    // after fitting, every node lies inside the viewport
+    await page.waitForTimeout(800);
+    const outside = await page.locator("svg g circle").evaluateAll((els) =>
+      els.filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.left < 0 || r.top < 0 || r.right > window.innerWidth || r.bottom > window.innerHeight;
+      }).length);
+    expect(outside).toBe(0);
+  });
+});

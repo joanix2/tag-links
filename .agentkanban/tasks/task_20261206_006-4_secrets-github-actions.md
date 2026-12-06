@@ -29,3 +29,6 @@ Claude n'a pas accès aux secrets du dépôt (API Actions refusée depuis sa ses
 
 ### agent
 
+### agent
+
+Bloqué côté Joan : seul le propriétaire du dépôt peut créer les secrets Actions (VPS_HOST, VPS_USERNAME, VPS_SSH_KEY, VPS_PROJECT_PATH). Liste et procédure dans docs/deployment.md.

@@ -1,6 +1,6 @@
 ---
 title: "005-37 gérer mieux le graphe"
-lane: backlog
+lane: qa
 created: 2026-12-06T21:10:00+01:00
 updated: 2026-12-06T21:10:00+01:00
 description: "gérer mieux le graphe"
@@ -24,4 +24,6 @@ gérer mieux le graphe
 
 ### agent
 
-Non traité : le ticket tient en une ligne (« gérer mieux le graphe ») sans description. Joan, qu'est-ce qui ne va pas aujourd'hui (lisibilité, performances, filtres, mise en page, zoom) ? Dès que c'est précisé, je l'implémente.
+### agent
+
+Ticket sans description : j'ai retenu les défauts évidents. Le graphe s'ajuste tout seul à l'écran, boutons zoom +/- et « ajuster », survol d'un nœud = ses voisins seuls restent visibles, forces adaptées aux gros graphes (plus de 60 nœuds). Test Playwright. Si tu pensais à autre chose, précise-le.

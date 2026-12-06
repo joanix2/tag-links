@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { Maximize2, Minus, Plus } from "lucide-react";
 import * as d3 from "d3";
 import { D3Node, D3Link } from "./types";
 import { getNodeColor, getNodeRadius, getNodeLabel } from "./utils/nodeUtils";
@@ -15,6 +16,14 @@ interface D3GraphCanvasProps {
 
 export const D3GraphCanvas = ({ nodes, links, selectedTags, onNodeClick, width, height }: D3GraphCanvasProps) => {
   const svgRef = useRef<SVGSVGElement>(null);
+  const zoomRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null);
+  const fitRef = useRef<() => void>(() => undefined);
+
+  const zoomBy = (factor: number) => {
+    if (svgRef.current && zoomRef.current) {
+      d3.select(svgRef.current).transition().duration(200).call(zoomRef.current.scaleBy, factor);
+    }
+  };
 
   useEffect(() => {
     if (!svgRef.current || nodes.length === 0) return;
@@ -34,6 +43,28 @@ export const D3GraphCanvas = ({ nodes, links, selectedTags, onNodeClick, width, 
       });
 
     svg.call(zoom);
+    zoomRef.current = zoom;
+
+    // Centre and scale the whole graph into the view (also used by the "fit" button)
+    const fit = () => {
+      const placed = nodes.filter((n) => n.x !== undefined && n.y !== undefined);
+      if (placed.length === 0) return;
+      const xs = placed.map((n) => n.x as number);
+      const ys = placed.map((n) => n.y as number);
+      const pad = 80;
+      const minX = Math.min(...xs) - pad;
+      const maxX = Math.max(...xs) + pad;
+      const minY = Math.min(...ys) - pad;
+      const maxY = Math.max(...ys) + pad;
+      const scale = Math.min(width / (maxX - minX), height / (maxY - minY), 1.2);
+      const tx = width / 2 - (scale * (minX + maxX)) / 2;
+      const ty = height / 2 - (scale * (minY + maxY)) / 2;
+      svg.transition().duration(400).call(zoom.transform, d3.zoomIdentity.translate(tx, ty).scale(scale));
+    };
+    fitRef.current = fit;
+
+    // Big graphs need weaker repulsion and shorter links, otherwise they spread far beyond the screen
+    const dense = nodes.length > 60;
 
     // Create force simulation
     const simulation = d3
@@ -43,11 +74,11 @@ export const D3GraphCanvas = ({ nodes, links, selectedTags, onNodeClick, width, 
         d3
           .forceLink<D3Node, D3Link>(links)
           .id((d) => d.id)
-          .distance(150)
+          .distance(dense ? 90 : 150)
       )
-      .force("charge", d3.forceManyBody().strength(-800))
+      .force("charge", d3.forceManyBody().strength(dense ? -250 : -800))
       .force("center", d3.forceCenter(width / 2, height / 2))
-      .force("collision", d3.forceCollide().radius(60));
+      .force("collision", d3.forceCollide().radius(dense ? 35 : 60));
 
     // Create arrow markers for links
     const defs = svg.append("defs");
@@ -119,6 +150,24 @@ export const D3GraphCanvas = ({ nodes, links, selectedTags, onNodeClick, width, 
       .on("click", (event, d) => {
         event.stopPropagation();
         onNodeClick(d);
+      })
+      // Hovering a node dims everything that is not directly connected to it
+      .on("mouseenter", (_event, d) => {
+        const neighbours = new Set<string>([d.id]);
+        links.forEach((l) => {
+          const a = (l.source as D3Node).id;
+          const b = (l.target as D3Node).id;
+          if (a === d.id) neighbours.add(b);
+          if (b === d.id) neighbours.add(a);
+        });
+        node.attr("opacity", (n) => (neighbours.has(n.id) ? 1 : 0.15));
+        link.attr("opacity", (l) =>
+          (l.source as D3Node).id === d.id || (l.target as D3Node).id === d.id ? 1 : 0.05
+        );
+      })
+      .on("mouseleave", () => {
+        node.attr("opacity", 1);
+        link.attr("opacity", (l) => (l.isSelected ? 1 : 0.6));
       });
 
     // Add circles for nodes
@@ -238,10 +287,33 @@ export const D3GraphCanvas = ({ nodes, links, selectedTags, onNodeClick, width, 
       node.attr("transform", (d) => `translate(${d.x},${d.y})`);
     });
 
+    // Fit once the layout has roughly settled, and again when it ends
+    let ticks = 0;
+    simulation.on("tick.fit", () => {
+      ticks += 1;
+      if (ticks === 80) fit();
+    });
+    simulation.on("end", fit);
+
     return () => {
       simulation.stop();
     };
   }, [nodes, links, selectedTags, onNodeClick, width, height]);
 
-  return <svg ref={svgRef} width={width} height={height} className="bg-slate-50 dark:bg-slate-900" />;
+  return (
+    <div className="relative" style={{ width, height }}>
+      <svg ref={svgRef} width={width} height={height} className="bg-slate-50 dark:bg-slate-900" />
+      <div className="absolute bottom-4 right-4 flex flex-col gap-1 rounded-lg border bg-card/95 p-1 shadow-lg">
+        <button type="button" aria-label="Zoom in" className="p-2 hover:bg-muted rounded" onClick={() => zoomBy(1.4)}>
+          <Plus size={16} />
+        </button>
+        <button type="button" aria-label="Zoom out" className="p-2 hover:bg-muted rounded" onClick={() => zoomBy(1 / 1.4)}>
+          <Minus size={16} />
+        </button>
+        <button type="button" aria-label="Fit graph to screen" className="p-2 hover:bg-muted rounded" onClick={() => fitRef.current()}>
+          <Maximize2 size={16} />
+        </button>
+      </div>
+    </div>
+  );
 };
