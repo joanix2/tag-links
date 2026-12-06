@@ -1386,15 +1386,15 @@
     "semantic_hash": ""
   },
   "back/tests/e2e/conftest.py": {
-    "mtime": 1796587210.6973941,
-    "seen": 1796587442.0366204,
-    "ast_hash": "e0731e41df35985e45a188e1b1fd8d2c",
+    "mtime": 1796587703.0550654,
+    "seen": 1796587820.6923292,
+    "ast_hash": "78db068823fbd222b2d385e7eef5e26a",
     "semantic_hash": ""
   },
   "back/tests/e2e/test_user_journey.py": {
-    "mtime": 1796587199.5124917,
-    "seen": 1796587442.0366216,
-    "ast_hash": "af521e6f0b6e25dac4fdc3759ec863b7",
+    "mtime": 1796587703.0590963,
+    "seen": 1796587820.6923313,
+    "ast_hash": "ac0699c0c721349b62afed1e552f8c31",
     "semantic_hash": ""
   },
   "back/tests/test_ontology.py": {
@@ -1422,9 +1422,9 @@
     "semantic_hash": ""
   },
   ".agentkanban/memory.md": {
-    "mtime": 1796587421.0763326,
-    "seen": 1796587442.0396724,
-    "ast_hash": "c1146c456db19523de0e12d7637503e2",
+    "mtime": 1796587818.3901598,
+    "seen": 1796587820.6948252,
+    "ast_hash": "2e2336e3246e30ae2fac0fb5e742a50f",
     "semantic_hash": ""
   },
   ".agentkanban/tasks/task_20261206_006-1_url-api-du-front.md": {
@@ -1494,9 +1494,9 @@
     "semantic_hash": ""
   },
   ".agentkanban/tasks/task_20261206_007-5_tests-e2e-api.md": {
-    "mtime": 1796587399.2105982,
-    "seen": 1796587442.041249,
-    "ast_hash": "df8952cb0c23653e4a4b9419a368d42f",
+    "mtime": 1796587818.388646,
+    "seen": 1796587820.6962023,
+    "ast_hash": "fccce2d44c2c47bb3ad27534b21ded39",
     "semantic_hash": ""
   },
   ".agentkanban/tasks/task_20261206_007-6_tests-e2e-ui.md": {
@@ -1512,8 +1512,8 @@
     "semantic_hash": ""
   },
   ".agentkanban/tasks/task_20261206_007-8_healthchecks-docker.md": {
-    "mtime": 1796587399.2106822,
-    "seen": 1796587442.0412521,
+    "mtime": 1796587818.3895051,
+    "seen": 1796587820.6962395,
     "ast_hash": "02449a909831c9df8cb58d30533844ac",
     "semantic_hash": ""
   },
@@ -1545,6 +1545,12 @@
     "mtime": 1796587421.0777643,
     "seen": 1796587442.0413513,
     "ast_hash": "0fd95d7e2bed056afc80e9407e0218e0",
+    "semantic_hash": ""
+  },
+  ".agentkanban/tasks/task_20261206_007-11_tags-de-type-systeme-des-inscription.md": {
+    "mtime": 1796587703.0678973,
+    "seen": 1796587820.6960907,
+    "ast_hash": "e6658f2da0becefe55ad1b2110baef89",
     "semantic_hash": ""
   }
 }
