@@ -17,6 +17,10 @@ class Session:
         login = client.post("/api/auth/token", data={"username": username, "password": PASSWORD})
         login.raise_for_status()
         self.headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+        # Same calls as the front-end makes right after login (AuthContext): register creates the document-type
+        # tags without the system flag, and the migration marks them (ticket 007-11).
+        self.post("/tags/initialize-system-tags").raise_for_status()
+        self.post("/tags/migrate-system-tags").raise_for_status()
 
     def request(self, method, path, **kwargs):
         return self.client.request(method, f"/api{path}", headers=self.headers, **kwargs)

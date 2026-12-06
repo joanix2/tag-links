@@ -25,7 +25,7 @@ class TestAuthentication:
         response = client.post("/api/auth/token", data={"username": "alice", "password": "wrong-password"})
         assert response.status_code == 401
 
-    @pytest.mark.parametrize("path", ["/api/tags/", "/api/urls/", "/api/auth/me", "/api/tokens/"])
+    @pytest.mark.parametrize("path", ["/api/tags/", "/api/urls/", "/api/auth/me", "/api/api-tokens/"])
     def test_protected_routes_need_a_token(self, client, path):
         assert client.get(path).status_code == 401
 
@@ -140,8 +140,10 @@ class TestLinks:
 
     def test_csv_bulk_import_merges_duplicates(self, alice):
         row = {"url": "https://csv.test", "title": "csv", "tags": ["import"]}
-        alice.post("/urls/bulk-import", json={"urls": [row]})
-        alice.post("/urls/bulk-import", json={"urls": [{**row, "tags": ["extra"]}]})
+        first = alice.post("/urls/bulk-import", json={"links": [row]})
+        assert first.json()["success"] == 1, first.text
+        second = alice.post("/urls/bulk-import", json={"links": [{**row, "tags": ["extra"]}]})
+        assert second.json()["success"] == 1, second.text
         page = alice.get("/urls/").json()
         assert page["total"] == 1
         assert {t["name"] for t in page["items"][0]["tags"]} == {"import", "extra"}
@@ -180,7 +182,7 @@ class TestPublicApiToken:
         alice.make_url("https://public.test", "public", [tag["id"]])
         alice.make_url("https://private.test", "private")
 
-        created = alice.post("/tokens/", json={"name": "ci"})
+        created = alice.post("/api-tokens/", json={"name": "ci"})
         assert created.status_code == 201
         bearer = {"Authorization": f"Bearer {created.json()['token']}"}
 
@@ -190,11 +192,11 @@ class TestPublicApiToken:
         filtered = client.get("/api/public/links", headers=bearer, params={"tags": "shared-tag"})
         assert [item["title"] for item in filtered.json()] == ["public"]
 
-        listed = alice.get("/tokens/").json()
+        listed = alice.get("/api-tokens/").json()
         assert len(listed) == 1
         assert listed[0]["token"] != created.json()["token"]  # only shown once, never listed in clear
 
-        assert alice.delete(f"/tokens/{created.json()['id']}").status_code == 204
+        assert alice.delete(f"/api-tokens/{created.json()['id']}").status_code == 204
         assert client.get("/api/public/links", headers=bearer).status_code == 401
 
     def test_missing_or_bad_token_is_rejected(self, client):
