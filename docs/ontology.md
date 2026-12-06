@@ -40,7 +40,6 @@ listes que si `include_system` est demandé. Les 17 types de document sont aussi
 ## Écarts connus
 
 - Un lien devrait porter au plus un type de document (règle du `TODO.md`) : le backend ne l'applique pas.
-- Plusieurs routes n'exigent pas d'authentification (ticket 007-7).
 
 ## Interroger le graphe du code
 

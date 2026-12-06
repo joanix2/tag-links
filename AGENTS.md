@@ -20,8 +20,8 @@ déploiement Docker sur un VPS Hostinger (https://mylinks.fun). Architecture : `
   request ; la CI (`.github/workflows/ci.yml`) doit être verte.
 - Après un changement de modèle, de route ou de relation Neo4j : mettre à jour `architecture/ontology.yaml`
   (`back/tests/test_ontology.py` échoue sinon) puis lancer `make graph` et committer `graphify-out/`.
-- Toute route de l'API doit exiger un jeton et vérifier le propriétaire de la ressource. Plusieurs routes
-  existantes ne le font pas : voir le ticket 007-7 et `TestKnownGaps`.
+- Toute route de l'API doit exiger un jeton et vérifier le propriétaire de la ressource. `back/src/ownership.py` fournit les contrôles
+  (404 pour une ressource d'un autre utilisateur) et `TestAccessControl` les vérifie.
 - Les tickets vivent dans `.agentkanban/tasks/` ; `make kanban-check` valide l'ensemble (lane connue, assignee
   parmi `claude` et `joan`, dépendances sans cycle). `joan` désigne un ticket qui attend une décision ou un compte
   externe. Agent Kanban ne lit que le premier dossier de l'espace de travail.

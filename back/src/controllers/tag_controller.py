@@ -8,6 +8,7 @@ from src.auth import TokenData, get_current_active_user
 from src.database import get_db
 from src.models.tag import Tag, TagCreate, TagUpdate, TagWithRelations
 from src.models.url import DOCUMENT_TYPES
+from src.ownership import owned_or_404
 from src.repositories.tag_repository import TagRepository
 from src.services.levenshtein_service import search_by_similarity
 
@@ -219,47 +220,32 @@ def search_tags(
 @router.get("/{tag_id}", response_model=Tag)
 def get_tag(
     tag_id: str,
-    repo: TagRepository = Depends(get_tag_repository)
+    repo: TagRepository = Depends(get_tag_repository),
+    current_user: TokenData = Depends(get_current_active_user)
 ):
-    """Get a tag by ID"""
-    tag = repo.get_by_id(tag_id)
-    if not tag:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Tag with id {tag_id} not found"
-        )
-    return tag
+    """Get one of the current user's tags"""
+    return owned_or_404(repo.get_by_id(tag_id), current_user, "Tag", tag_id)
 
 
 @router.get("/{tag_id}/relations", response_model=TagWithRelations)
 def get_tag_with_relations(
     tag_id: str,
-    repo: TagRepository = Depends(get_tag_repository)
+    repo: TagRepository = Depends(get_tag_repository),
+    current_user: TokenData = Depends(get_current_active_user)
 ):
-    """Get a tag with all its relationships"""
-    tag = repo.get_with_relations(tag_id)
-    if not tag:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Tag with id {tag_id} not found"
-        )
-    return tag
+    """Get one of the current user's tags with all its relationships"""
+    return owned_or_404(repo.get_with_relations(tag_id), current_user, "Tag", tag_id)
 
 
 @router.put("/{tag_id}", response_model=Tag)
 def update_tag(
     tag_id: str,
     tag: TagUpdate,
-    repo: TagRepository = Depends(get_tag_repository)
+    repo: TagRepository = Depends(get_tag_repository),
+    current_user: TokenData = Depends(get_current_active_user)
 ):
-    """Update a tag"""
-    # Check if tag is a system tag
-    existing_tag = repo.get_by_id(tag_id)
-    if not existing_tag:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Tag with id {tag_id} not found"
-        )
+    """Update one of the current user's tags"""
+    existing_tag = owned_or_404(repo.get_by_id(tag_id), current_user, "Tag", tag_id)
 
     if existing_tag.is_system:
         raise HTTPException(
@@ -279,12 +265,12 @@ def update_tag(
 @router.delete("/{tag_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_tag(
     tag_id: str,
-    repo: TagRepository = Depends(get_tag_repository)
+    repo: TagRepository = Depends(get_tag_repository),
+    current_user: TokenData = Depends(get_current_active_user)
 ):
-    """Delete a tag"""
-    # Check if tag is a system tag
-    existing_tag = repo.get_by_id(tag_id)
-    if existing_tag and existing_tag.is_system:
+    """Delete one of the current user's tags"""
+    existing_tag = owned_or_404(repo.get_by_id(tag_id), current_user, "Tag", tag_id)
+    if existing_tag.is_system:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Cannot delete system tags (favoris, partage, type)"
@@ -302,14 +288,18 @@ def delete_tag(
 def create_parent_of_relation(
     parent_id: str,
     child_id: str,
-    repo: TagRepository = Depends(get_tag_repository)
+    repo: TagRepository = Depends(get_tag_repository),
+    current_user: TokenData = Depends(get_current_active_user)
 ):
-    """Create a PARENT_OF relationship between two tags"""
+    """Create a PARENT_OF relationship between two of the current user's tags"""
     if parent_id == child_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Cannot create relationship with itself"
         )
+
+    for tag_id in (parent_id, child_id):
+        owned_or_404(repo.get_by_id(tag_id), current_user, "Tag", tag_id)
 
     if not repo.create_parent_of_relation(parent_id, child_id):
         raise HTTPException(
@@ -323,14 +313,18 @@ def create_parent_of_relation(
 def create_composed_of_relation(
     whole_id: str,
     part_id: str,
-    repo: TagRepository = Depends(get_tag_repository)
+    repo: TagRepository = Depends(get_tag_repository),
+    current_user: TokenData = Depends(get_current_active_user)
 ):
-    """Create a COMPOSED_OF relationship between two tags"""
+    """Create a COMPOSED_OF relationship between two of the current user's tags"""
     if whole_id == part_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Cannot create relationship with itself"
         )
+
+    for tag_id in (whole_id, part_id):
+        owned_or_404(repo.get_by_id(tag_id), current_user, "Tag", tag_id)
 
     if not repo.create_composed_of_relation(whole_id, part_id):
         raise HTTPException(
@@ -344,14 +338,18 @@ def create_composed_of_relation(
 def create_related_to_relation(
     tag1_id: str,
     tag2_id: str,
-    repo: TagRepository = Depends(get_tag_repository)
+    repo: TagRepository = Depends(get_tag_repository),
+    current_user: TokenData = Depends(get_current_active_user)
 ):
-    """Create a RELATED_TO relationship between two tags"""
+    """Create a RELATED_TO relationship between two of the current user's tags"""
     if tag1_id == tag2_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Cannot create relationship with itself"
         )
+
+    for tag_id in (tag1_id, tag2_id):
+        owned_or_404(repo.get_by_id(tag_id), current_user, "Tag", tag_id)
 
     if not repo.create_related_to_relation(tag1_id, tag2_id):
         raise HTTPException(
@@ -366,15 +364,19 @@ def delete_relation(
     from_id: str,
     to_id: str,
     relation_type: str,
-    repo: TagRepository = Depends(get_tag_repository)
+    repo: TagRepository = Depends(get_tag_repository),
+    current_user: TokenData = Depends(get_current_active_user)
 ):
-    """Delete a specific relationship between tags"""
+    """Delete a specific relationship between two of the current user's tags"""
     valid_types = ["PARENT_OF", "COMPOSED_OF", "RELATED_TO"]
     if relation_type not in valid_types:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Invalid relation type. Must be one of: {', '.join(valid_types)}"
         )
+
+    for tag_id in (from_id, to_id):
+        owned_or_404(repo.get_by_id(tag_id), current_user, "Tag", tag_id)
 
     if not repo.delete_relation(from_id, to_id, relation_type):
         raise HTTPException(

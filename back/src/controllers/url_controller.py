@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from src.auth import TokenData, get_current_active_user
 from src.database import get_db
 from src.models.url import DOCUMENT_TYPES, URL, URLCreate, URLUpdate, URLWithTags
+from src.ownership import only_owned, owned_or_404, require_self
 from src.repositories.tag_repository import TagRepository
 from src.repositories.url_repository import URLRepository
 from src.services.levenshtein_service import search_by_similarity
@@ -201,6 +202,10 @@ def create_url(
     """Create a new URL linked to the authenticated user"""
     # Override user_id with the authenticated user's ID
     url.user_id = current_user.user_id
+
+    # Only the user's own tags can be attached
+    for tag_id in url.tag_ids:
+        owned_or_404(tag_repo.get_by_id(tag_id), current_user, "Tag", tag_id)
 
     try:
         created_url = url_repo.create(url)
@@ -460,49 +465,42 @@ def search_urls(
 @router.get("/by-user/{user_id}", response_model=List[URL])
 def get_urls_by_user(
     user_id: str,
-    repo: URLRepository = Depends(get_url_repository)
+    repo: URLRepository = Depends(get_url_repository),
+    current_user: TokenData = Depends(get_current_active_user)
 ):
-    """Get all URLs owned by a user"""
+    """Get all URLs of the current user (other users' URLs are never exposed)"""
+    require_self(user_id, current_user)
     return repo.get_by_user(user_id)
 
 
 @router.get("/by-tag/{tag_id}", response_model=List[URL])
 def get_urls_by_tag(
     tag_id: str,
-    repo: URLRepository = Depends(get_url_repository)
+    repo: URLRepository = Depends(get_url_repository),
+    current_user: TokenData = Depends(get_current_active_user)
 ):
-    """Get all URLs with a specific tag"""
-    return repo.get_by_tag(tag_id)
+    """Get the current user's URLs that carry a specific tag"""
+    return only_owned(repo.get_by_tag(tag_id), current_user)
 
 
 @router.get("/{url_id}", response_model=URL)
 def get_url(
     url_id: str,
-    repo: URLRepository = Depends(get_url_repository)
+    repo: URLRepository = Depends(get_url_repository),
+    current_user: TokenData = Depends(get_current_active_user)
 ):
-    """Get a URL by ID"""
-    url = repo.get_by_id(url_id)
-    if not url:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"URL with id {url_id} not found"
-        )
-    return url
+    """Get one of the current user's URLs"""
+    return owned_or_404(repo.get_by_id(url_id), current_user, "URL", url_id)
 
 
 @router.get("/{url_id}/tags", response_model=URLWithTags)
 def get_url_with_tags(
     url_id: str,
-    repo: URLRepository = Depends(get_url_repository)
+    repo: URLRepository = Depends(get_url_repository),
+    current_user: TokenData = Depends(get_current_active_user)
 ):
-    """Get a URL with all its tags"""
-    url = repo.get_with_tags(url_id)
-    if not url:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"URL with id {url_id} not found"
-        )
-    return url
+    """Get one of the current user's URLs with all its tags"""
+    return owned_or_404(repo.get_with_tags(url_id), current_user, "URL", url_id)
 
 
 @router.put("/{url_id}", response_model=URLWithTags)
@@ -514,13 +512,12 @@ def update_url(
     current_user: TokenData = Depends(get_current_active_user)
 ):
     """Update a URL"""
-    # Get the old URL to verify it exists
-    old_url = url_repo.get_by_id(url_id)
-    if not old_url:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"URL with id {url_id} not found"
-        )
+    # The URL must exist and belong to the current user
+    owned_or_404(url_repo.get_by_id(url_id), current_user, "URL", url_id)
+
+    # Only the user's own tags can be attached
+    for tag_id in url.tag_ids or []:
+        owned_or_404(tag_repo.get_by_id(tag_id), current_user, "Tag", tag_id)
 
     # Update the URL
     updated_url = url_repo.update(url_id, url)
@@ -544,9 +541,11 @@ def update_url(
 @router.delete("/{url_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_url(
     url_id: str,
-    repo: URLRepository = Depends(get_url_repository)
+    repo: URLRepository = Depends(get_url_repository),
+    current_user: TokenData = Depends(get_current_active_user)
 ):
-    """Delete a URL"""
+    """Delete one of the current user's URLs"""
+    owned_or_404(repo.get_by_id(url_id), current_user, "URL", url_id)
     if not repo.delete(url_id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -612,9 +611,13 @@ def bulk_delete_urls(
 def add_tag_to_url(
     url_id: str,
     tag_id: str,
-    repo: URLRepository = Depends(get_url_repository)
+    repo: URLRepository = Depends(get_url_repository),
+    tag_repo: TagRepository = Depends(get_tag_repository),
+    current_user: TokenData = Depends(get_current_active_user)
 ):
-    """Add a tag to a URL"""
+    """Add one of the current user's tags to one of the current user's URLs"""
+    owned_or_404(repo.get_by_id(url_id), current_user, "URL", url_id)
+    owned_or_404(tag_repo.get_by_id(tag_id), current_user, "Tag", tag_id)
     if not repo.add_tag(url_id, tag_id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -627,9 +630,11 @@ def add_tag_to_url(
 def remove_tag_from_url(
     url_id: str,
     tag_id: str,
-    repo: URLRepository = Depends(get_url_repository)
+    repo: URLRepository = Depends(get_url_repository),
+    current_user: TokenData = Depends(get_current_active_user)
 ):
-    """Remove a tag from a URL"""
+    """Remove a tag from one of the current user's URLs"""
+    owned_or_404(repo.get_by_id(url_id), current_user, "URL", url_id)
     if not repo.remove_tag(url_id, tag_id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
