@@ -1,5 +1,16 @@
 # Déploiement
 
+## Déployer à la main
+
+Sur le serveur, une seule commande (c'est aussi ce que fait le workflow) :
+
+```bash
+bash /var/www/tag-link/scripts/deploy.sh
+```
+
+Le script met le code à jour, règle `VITE_API_URL`, génère une `SECRET_KEY` si besoin, reconstruit les conteneurs,
+vérifie que le front répond 200 et l'API 401, et affiche les journaux en cas d'échec.
+
 ## Chaîne
 
 1. Une pull request est fusionnée dans `main`.
