@@ -18,6 +18,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
 
     steps:
+      # The VPS_SSH_KEY key is restricted on the server by a forced command in authorized_keys
+      # (see docs/deployment.md): whatever this script says, the server runs the same update + deploy.sh.
       - name: Deploy to VPS (docker compose)
         uses: appleboy/ssh-action@v1.2.0
         with:
@@ -28,9 +30,9 @@ jobs:
           command_timeout: 30m
           script: |
             set -e
-            cd ${{ secrets.VPS_PROJECT_PATH || '/var/www/tag-link' }}
+            cd ${{ secrets.VPS_PROJECT_PATH || '/root/tag-links' }}
             git fetch --quiet origin main && git checkout --quiet main && git merge --ff-only origin/main
-            bash scripts/deploy.sh
+            exec bash scripts/deploy.sh
 
       - name: Check the deployed site
         run: |
