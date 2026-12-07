@@ -5,7 +5,7 @@
 Sur le serveur, une seule commande (c'est aussi ce que fait le workflow) :
 
 ```bash
-bash /var/www/tag-link/scripts/deploy.sh
+bash /root/tag-links/scripts/deploy.sh
 ```
 
 Le script met le code à jour, règle `VITE_API_URL`, génère une `SECRET_KEY` si besoin, reconstruit les conteneurs,
@@ -27,9 +27,27 @@ Déclenchement manuel : onglet Actions, « Deploy to Hostinger VPS », Run workf
 | Secret | Valeur |
 |---|---|
 | `VPS_HOST` | 148.230.113.134 |
-| `VPS_USERNAME` | utilisateur SSH (probablement `root`) |
-| `VPS_SSH_KEY` | clé privée dont la clé publique est dans `~/.ssh/authorized_keys` du VPS |
-| `VPS_PROJECT_PATH` | dossier du `docker-compose.yml` sur le VPS (défaut : `/var/www/tag-link`) |
+| `VPS_USERNAME` | `root` |
+| `VPS_SSH_KEY` | clé privée de déploiement (voir ci-dessous) |
+| `VPS_PROJECT_PATH` | `/root/tag-links` (dossier du `docker-compose.yml` sur le VPS) |
+
+Ces quatre secrets sont en place depuis le 2026-12-07.
+
+### Clé de déploiement
+
+La clé `github-deploy-mylinks` (privée : `~/.ssh/mylinks_deploy` sur le portable de Joan et dans `VPS_SSH_KEY`) est
+bridée sur le VPS par une commande forcée dans `/root/.ssh/authorized_keys` : elle ne peut ouvrir aucun shell, toute
+connexion avec elle exécute uniquement la mise à jour et le déploiement.
+
+```
+command="cd /root/tag-links && git fetch -q origin main && git checkout -q main && git merge -q --ff-only origin/main && exec bash scripts/deploy.sh",restrict ssh-ed25519 AAAA… github-deploy-mylinks
+```
+
+Pour la remplacer : générer une nouvelle clé (`ssh-keygen -t ed25519 -f ~/.ssh/mylinks_deploy -N ""`), remplacer la
+ligne ci-dessus dans `authorized_keys`, puis `gh secret set VPS_SSH_KEY --repo joanix2/tag-links < ~/.ssh/mylinks_deploy`.
+
+Le VPS héberge aussi d'autres projets (audiolearn, NomadGo…) et Nginx Proxy Manager (projet `maisonmanoe`) :
+le déploiement ne touche qu'au projet Docker Compose `tag-links`.
 
 ## Variables du `.env` du VPS
 

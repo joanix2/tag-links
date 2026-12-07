@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Déploiement de MyLinks sur le VPS. À lancer sur le serveur, depuis n'importe où :
-#   bash /var/www/tag-link/scripts/deploy.sh
+#   bash /root/tag-links/scripts/deploy.sh
 # Le workflow GitHub « Deploy to Hostinger VPS » exécute exactement ce script.
 set -euo pipefail
 
