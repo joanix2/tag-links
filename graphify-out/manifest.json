@@ -5,7 +5,7 @@
     "semantic_hash": ""
   },
   ".github/workflows/deploy.yml": {
-    "mtime": 1796645258.6210544,
+    "mtime": 1796645436.0790565,
     "ast_hash": "05b413fe7f17e180a2bacfc515ef9f95",
     "semantic_hash": ""
   },
@@ -355,8 +355,8 @@
     "semantic_hash": ""
   },
   "front/src/components/layouts/AppLayout.tsx": {
-    "mtime": 1796644318.0005772,
-    "ast_hash": "8a431497f8b64f7b1583af753cdcd438",
+    "mtime": 1796655692.2481449,
+    "ast_hash": "f6d91a8c81e22b7e47b1e1881920deda",
     "semantic_hash": ""
   },
   "front/src/components/profile/APITokensSection.tsx": {
@@ -960,8 +960,8 @@
     "semantic_hash": ""
   },
   ".agentkanban/tasks/task_20261206_005-23_logo-arbre.md": {
-    "mtime": 1796644317.9915771,
-    "ast_hash": "85cad01f8dc1737139a852432022556e",
+    "mtime": 1796655692.2651448,
+    "ast_hash": "aea372a8e58afaaa43c30f1f89b764df",
     "semantic_hash": ""
   },
   ".agentkanban/tasks/task_20261206_005-24_fix-profile-picture.md": {
@@ -1120,8 +1120,8 @@
     "semantic_hash": ""
   },
   "front/index.html": {
-    "mtime": 1796644317.9995773,
-    "ast_hash": "8ba2aa6abe0894357c6eed7e280237a3",
+    "mtime": 1796655692.2481449,
+    "ast_hash": "b8205e894744c14dd7b7aaf995762308",
     "semantic_hash": ""
   },
   ".github/workflows/ci.yml": {
@@ -1190,12 +1190,12 @@
     "semantic_hash": ""
   },
   ".agentkanban/tasks/task_20261206_006-4_secrets-github-actions.md": {
-    "mtime": 1796645267.1050913,
+    "mtime": 1796645436.0790565,
     "ast_hash": "3d02508da4b32439fdcb767351acb12b",
     "semantic_hash": ""
   },
   ".agentkanban/tasks/task_20261206_006-5_redeploiement-et-verification.md": {
-    "mtime": 1796645271.1961098,
+    "mtime": 1796645436.0790565,
     "ast_hash": "c155952c7192630d3da5189c361abfbe",
     "semantic_hash": ""
   },
@@ -1310,12 +1310,12 @@
     "semantic_hash": ""
   },
   "scripts/deploy.sh": {
-    "mtime": 1796645258.6210544,
+    "mtime": 1796645436.0850565,
     "ast_hash": "3ab4a9167fca8460176a97498219716f",
     "semantic_hash": ""
   },
   "docs/deployment.md": {
-    "mtime": 1796645258.6210544,
+    "mtime": 1796645436.0790565,
     "ast_hash": "42838e6a945c663fcbd754f600d831e3",
     "semantic_hash": ""
   }
